@@ -1,0 +1,32 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title Smart Home To-Be. Components: User Service
+
+AddElementTag("database", $bgColor="#E8F5E9", $fontColor="#000000", $borderColor="#2E7D32")
+AddElementTag("event-bus", $bgColor="#FFF3E0", $fontColor="#000000", $borderColor="#EF6C00")
+
+Container(apiGateway, "API Gateway ", "HTTP API", "Единая точка входа")
+ContainerQueue(eventBus, "Event Bus", "Kafka / RabbitMQ", "Доменные события", $tags="event-bus")
+ContainerDb(userDb, "User DB", "PostgreSQL", "Пользователи, дома, комнаты, роли", $tags="database")
+
+Container_Boundary(userService, "User Service") {
+    Component(userApi, "User API", "REST Controller", "Управляет профилем пользователя")
+    Component(homeApi, "Home API", "REST Controller", "Управляет домами и комнатами")
+    Component(accessPolicy, "Access Policy", "Domain Component", "Проверяет права пользователя на дом и комнаты")
+    Component(userHomeApp, "User Application Service", "Application Service", "Координирует сценарии пользователей и домов")
+    Component(userHomeRepository, "User Repository", "Repository", "Сохраняет пользователей, дома, комнаты и роли")
+    Component(eventPublisher, "User Event Publisher", "Message Producer", "Публикует события изменения домов и комнат")
+}
+
+Rel(apiGateway, userApi, "Профиль пользователя", "REST")
+Rel(apiGateway, homeApi, "Дома, комнаты, роли", "REST")
+Rel(userApi, userHomeApp, "Передает команды и запросы", "In-process")
+Rel(homeApi, userHomeApp, "Передает команды и запросы", "In-process")
+Rel(userHomeApp, accessPolicy, "Проверяет доступ", "In-process")
+Rel(userHomeApp, userHomeRepository, "Читает и сохраняет", "In-process")
+Rel(userHomeRepository, userDb, "Читает и сохраняет", "SQL")
+Rel(userHomeApp, eventPublisher, "Передает доменные события", "In-process")
+Rel(eventPublisher, eventBus, "HomeCreated, RoomCreated, AccessChanged", "Events")
+
+@enduml

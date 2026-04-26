@@ -1,0 +1,81 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title Smart Home To-Be. Диаграмма контейнеров
+
+LAYOUT_TOP_DOWN()
+
+AddElementTag("database", $bgColor="#E8F5E9", $fontColor="#000000", $borderColor="#2E7D32")
+AddElementTag("event-bus", $bgColor="#FFF3E0", $fontColor="#000000", $borderColor="#EF6C00")
+
+Person(user, "Пользователь", "Управляет домом, датчиками и отоплением")
+
+System_Boundary(smartHome, "Smart Home") {
+    Container(apiGateway, "API Gateway ", "HTTP API", "Единая точка входа")
+
+    Container(userService, "User Service", "Microservice", "Пользователи, дома, комнаты, права")
+    Container(monitoringService, "Monitoring Service", "Microservice", "Температура из API, текущие и исторические значения")
+    Container(deviceService, "Device Management Service", "Microservice", "Каталог устройств и датчиков")
+    Container(controlService, "Control Service", "Microservice", "Команды, целевой режим и состояние")
+
+    ContainerDb(userDb, "User DB", "PostgreSQL", "Пользователи и дома", $tags="database")
+    ContainerDb(telemetryDb, "Telemetry DB", "TimescaleDB / InfluxDB", "История температуры", $tags="database")
+    ContainerDb(monitoringCache, "Monitoring Cache", "Redis", "Кеш последнего запроса, sliding TTL 5 минут", $tags="database")
+    ContainerDb(deviceDb, "Device DB", "PostgreSQL", "Устройства и датчики", $tags="database")
+    ContainerDb(controlCache, "Control Cache", "Redis", "Кеш статуса отопления и прав пользователя", $tags="database")
+    ContainerDb(controlDb, "Control DB", "PostgreSQL", "Команды и состояния", $tags="database")
+
+    ContainerQueue(eventBus, "Event Bus", "Kafka / RabbitMQ", "Асинхронные доменные события", $tags="event-bus")
+}
+
+System_Ext(tempApi, "Temperature API", "Внешний источник текущей температуры")
+System_Ext(sensorDevice, "Температурные датчики", "Передают показания")
+System_Ext(heatingDevice, "Отопительные устройства", "Выполняют команды отопления")
+
+Rel_D(user, apiGateway, "Работает с системой", "HTTPS")
+
+Rel_D(apiGateway, userService, "Пользователи, дома, комнаты", "REST/HTTP")
+Rel_D(apiGateway, deviceService, "Устройства и датчики", "REST/HTTP")
+Rel_D(apiGateway, monitoringService, "Текущая температура и история", "REST/HTTP")
+Rel_D(apiGateway, controlService, "Управление отоплением", "REST/HTTP")
+
+Rel_D(userService, userDb, "Читает и сохраняет", "SQL")
+Rel_D(deviceService, deviceDb, "Читает и сохраняет", "SQL")
+Rel_D(monitoringService, monitoringCache, "Читает и сохраняет последний ответ", "Redis, TTL 5 минут от последнего запроса")
+Rel_D(monitoringService, telemetryDb, "Читает и сохраняет", "TSDB Query")
+Rel_D(controlService, controlCache, "Читает и обновляет статус и права", "Redis")
+Rel_D(controlService, controlDb, "Читает и сохраняет", "SQL")
+
+Rel(sensorDevice, tempApi, "Передают показания", "HTTP/MQTT")
+Rel(monitoringService, tempApi, "Запрашивает температуру", "REST/HTTP")
+Rel(controlService, heatingDevice, "Отправляет команды", "HTTP/MQTT")
+
+Rel_D(userService, eventBus, "HomeCreated, RoomCreated, AccessChanged", "Pub")
+Rel_D(deviceService, eventBus, "DeviceRegistered, DeviceUpdated, DeviceRemoved", "Pub")
+Rel_D(monitoringService, eventBus, "TemperatureMeasured, SensorUnavailable", "Pub")
+Rel_D(controlService, eventBus, "ControlCommandCreated, ControlStateChanged", "Pub")
+
+Rel_U(eventBus, deviceService, "HomeCreated, RoomCreated, AccessChanged", "Sub")
+Rel_U(eventBus, monitoringService, "DeviceRegistered, DeviceUpdated, DeviceRemoved", "Sub")
+Rel_U(eventBus, controlService, "TemperatureMeasured, SensorUnavailable", "Sub")
+
+Lay_D(user, apiGateway)
+Lay_D(apiGateway, monitoringService)
+Lay_L(userService, monitoringService)
+Lay_R(monitoringService, deviceService)
+Lay_R(deviceService, controlService)
+Lay_D(userService, userDb)
+Lay_D(monitoringService, monitoringCache)
+Lay_D(monitoringService, telemetryDb)
+Lay_D(deviceService, deviceDb)
+Lay_D(controlService, controlCache)
+Lay_D(controlService, controlDb)
+Lay_D(userDb, eventBus)
+Lay_D(telemetryDb, eventBus)
+Lay_D(deviceDb, eventBus)
+Lay_D(controlDb, eventBus)
+Lay_D(sensorDevice, tempApi)
+Lay_L(tempApi, monitoringService)
+Lay_D(controlService, heatingDevice)
+
+@enduml

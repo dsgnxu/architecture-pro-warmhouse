@@ -81,15 +81,18 @@
 
 **Диаграмма контейнеров (Containers)**
 
-Добавьте диаграмму.
+[Диаграмма контейнеров To-Be](schemas/To-Be/containers.puml)
 
 **Диаграмма компонентов (Components)**
 
-Добавьте диаграмму для каждого из выделенных микросервисов.
+- [Device Management Service](schemas/To-Be/components-device-management.puml)
+- [Monitoring Service](schemas/To-Be/components-telemetry.puml)
+- [Control Service](schemas/To-Be/components-heating-control.puml)
+- [User Service](schemas/To-Be/components-user-home.puml)
 
 **Диаграмма кода (Code)**
 
-Добавьте одну диаграмму или несколько.
+[Выполнение команды отопления](schemas/To-Be/code-heating-command-sequence.puml)
 
 # Задание 3. Разработка ER-диаграммы
 

@@ -1,0 +1,29 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title Smart Home To-Be. Components: Device Management Service
+
+AddElementTag("database", $bgColor="#E8F5E9", $fontColor="#000000", $borderColor="#2E7D32")
+AddElementTag("event-bus", $bgColor="#FFF3E0", $fontColor="#000000", $borderColor="#EF6C00")
+
+Container(apiGateway, "API Gateway", "HTTP API", "Маршрутизирует пользовательские запросы")
+ContainerQueue(eventBus, "Event Bus", "Kafka / RabbitMQ", "Асинхронные доменные события", $tags="event-bus")
+ContainerDb(deviceDb, "Device DB", "PostgreSQL", "Устройства, датчики, комнаты, статусы", $tags="database")
+
+Container_Boundary(deviceService, "Device Management Service") {
+    Component(deviceApi, "Device API", "REST Controller", "Принимает запросы на создание, изменение, удаление и просмотр устройств")
+    Component(deviceApp, "Device Application Service", "Application Service", "Координирует сценарии управления устройствами")
+    Component(deviceCatalog, "Device Catalog", "Domain Component", "Проверяет инварианты каталога устройств и датчиков")
+    Component(deviceRepository, "Device Repository", "Repository", "Сохраняет и читает устройства")
+    Component(eventPublisher, "Device Event Publisher", "Message Producer", "Публикует события изменений каталога")
+}
+
+Rel(apiGateway, deviceApi, "CRUD устройств и датчиков", "REST")
+Rel(deviceApi, deviceApp, "Передает команды и запросы", "In-process")
+Rel(deviceApp, deviceCatalog, "Проверяет правила домена", "In-process")
+Rel(deviceApp, deviceRepository, "Работает с каталогом", "In-process")
+Rel(deviceRepository, deviceDb, "Читает и сохраняет", "SQL")
+Rel(deviceApp, eventPublisher, "Передает доменные события", "In-process")
+Rel(eventPublisher, eventBus, "DeviceRegistered, DeviceUpdated, DeviceRemoved", "Events")
+
+@enduml
