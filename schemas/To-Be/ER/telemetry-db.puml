@@ -1,0 +1,32 @@
+@startuml
+
+title Monitoring Service / Telemetry DB
+
+hide circle
+skinparam linetype ortho
+
+entity "Device\nexternal ref" as devices {
+    * id : uuid <<PK>>
+}
+
+entity "TelemetryData" as telemetry_data {
+    * id : uuid <<PK>>
+    --
+    * device_id : uuid <<FK>>
+    legacy_sensor_id : int
+    --
+    * name : varchar(100)
+    * type : varchar(50)
+    * location : varchar(100)
+    --
+    value : float
+    unit : varchar(20)
+    * status : varchar(20)
+    --
+    * last_updated : timestamptz
+    * created_at : timestamptz
+}
+
+devices ||--o{ telemetry_data : has_measurements
+
+@enduml

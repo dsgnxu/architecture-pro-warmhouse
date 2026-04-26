@@ -1,0 +1,62 @@
+@startuml
+
+title Control Service / Control DB
+
+hide circle
+left to right direction
+skinparam linetype ortho
+skinparam nodesep 80
+skinparam ranksep 80
+
+entity "User\nexternal ref" as users {
+    * id : uuid <<PK>>
+}
+
+entity "Location\nexternal ref" as locations {
+    * id : uuid <<PK>>
+}
+
+entity "Device\nexternal ref" as devices {
+    * id : uuid <<PK>>
+}
+
+'
+' Control Service owns these tables.
+'
+entity "HeatingCommand" as heating_commands {
+    * id : uuid <<PK>>
+    --
+    * user_id : uuid <<FK>>
+    * location_id : uuid <<FK>>
+    target_device_id : uuid <<FK>>
+    source_setting_id : uuid <<FK>>
+    * command_type : varchar
+    target_temperature : decimal
+    * status : varchar
+    * requested_at : timestamp
+    executed_at : timestamp
+}
+
+entity "HeatingSetting" as heating_settings {
+    * id : uuid <<PK>>
+    --
+    * location_id : uuid <<FK>>
+    device_id : uuid <<FK>>
+    * mode : varchar
+    target_temperature : decimal
+    * status : varchar
+    * updated_at : timestamp
+}
+
+users -[hidden]right- locations
+locations -[hidden]right- devices
+
+users ||--o{ heating_commands
+locations ||--o{ heating_commands
+devices |o--o{ heating_commands
+
+locations ||--o{ heating_settings
+devices |o--o{ heating_settings
+heating_settings |o--o{ heating_commands
+
+@enduml

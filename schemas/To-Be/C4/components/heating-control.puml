@@ -9,7 +9,7 @@ AddElementTag("event-bus", $bgColor="#FFF3E0", $fontColor="#000000", $borderColo
 Container(apiGateway, "API Gateway", "HTTP API", "Принимает пользовательские команды")
 ContainerQueue(eventBus, "Event Bus", "Kafka / RabbitMQ", "Доменные события", $tags="event-bus")
 ContainerDb(controlCache, "Control Cache", "Redis", "Кеш статуса отопления и прав пользователя", $tags="database")
-ContainerDb(controlDb, "Control DB", "PostgreSQL", "Команды, целевые режимы, состояние отопления", $tags="database")
+ContainerDb(controlDb, "Control DB", "PostgreSQL", "Команды и настройки отопления", $tags="database")
 System_Ext(controlDevice, "Отопительные устройства", "Выполняют команды отопления")
 
 Container_Boundary(controlService, "Control Service") {
@@ -22,7 +22,7 @@ Container_Boundary(controlService, "Control Service") {
     Component(commandMonitor, "Command Monitor", "Background Job", "Отслеживает выполнение команд, retry и timeout")
     Component(stateManager, "State Manager", "Domain Component", "Обновляет состояние после команд и событий телеметрии")
     Component(statusCache, "Status Cache Manager", "Cache Service", "Управляет кешированием статуса в Redis")
-    Component(controlRepository, "Control Repository", "Repository", "Хранит команды, состояния и целевые режимы")
+    Component(controlRepository, "Control Repository", "Repository", "Хранит команды и настройки отопления")
     Component(eventConsumer, "Telemetry Event Consumer", "Message Consumer", "Получает TemperatureMeasured и SensorUnavailable")
     Component(eventPublisher, "Control Event Publisher", "Message Producer", "Публикует события команд и изменений состояния")
 }
@@ -40,7 +40,7 @@ Rel(deviceCommandSender, controlDevice, "Включить/выключить/и�
 Rel(deviceCommandSender, commandMonitor, "Регистрирует команду для мониторинга", "Async")
 Rel(statusApi, statusCache, "Сначала проверяет кеш статуса", "In-process")
 Rel(statusCache, controlCache, "Читает и сохраняет статус", "Redis")
-Rel(statusCache, controlRepository, "Загружает состояние при cache miss", "In-process")
+Rel(statusCache, controlRepository, "Загружает настройки при cache miss", "In-process")
 Rel(controlRepository, controlDb, "Читает и сохраняет", "SQL")
 Rel(eventBus, eventConsumer, "TemperatureMeasured, SensorUnavailable", "Events")
 Rel(eventConsumer, stateManager, "Передает события телеметрии", "In-process")

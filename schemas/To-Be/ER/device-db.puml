@@ -1,0 +1,36 @@
+@startuml
+
+title Device Management Service / Device DB
+
+hide circle
+skinparam linetype ortho
+
+entity "DeviceType" as device_types {
+    * id : uuid <<PK>>
+    --
+    * code : varchar <<UK>>
+    * name : varchar
+    * category : varchar
+    default_unit : varchar
+    * created_at : timestamp
+}
+
+entity "Device" as devices {
+    * id : uuid <<PK>>
+    --
+    * type_id : uuid <<FK>>
+    * location_id : uuid <<FK>>
+    legacy_sensor_id : int <<UK>>
+    serial_number : varchar <<UK>>
+    * name : varchar
+    * placement : varchar
+    * status : varchar
+    firmware_version : varchar
+    * last_seen_at : timestamp
+    * created_at : timestamp
+    * updated_at : timestamp
+}
+
+device_types ||--o{ devices : classifies
+
+@enduml

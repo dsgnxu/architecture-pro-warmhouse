@@ -81,22 +81,44 @@
 
 **Диаграмма контейнеров (Containers)**
 
-[Диаграмма контейнеров To-Be](schemas/To-Be/containers.puml)
+[Диаграмма контейнеров To-Be](schemas/To-Be/C4/containers.puml)
 
 **Диаграмма компонентов (Components)**
 
-- [Device Management Service](schemas/To-Be/components-device-management.puml)
-- [Monitoring Service](schemas/To-Be/components-telemetry.puml)
-- [Control Service](schemas/To-Be/components-heating-control.puml)
-- [User Service](schemas/To-Be/components-user-home.puml)
+- [Device Management Service](schemas/To-Be/C4/components/device-management.puml)
+- [Monitoring Service](schemas/To-Be/C4/components/telemetry.puml)
+- [Control Service](schemas/To-Be/C4/components/heating-control.puml)
+- [User Service](schemas/To-Be/C4/components/user-home.puml)
 
 **Диаграмма кода (Code)**
 
-[Выполнение команды отопления](schemas/To-Be/code-heating-command-sequence.puml)
+[Выполнение команды отопления](schemas/To-Be/C4/code/heating-command-sequence.puml)
 
 # Задание 3. Разработка ER-диаграммы
 
-Добавьте сюда ER-диаграмму. Она должна отражать ключевые сущности системы, их атрибуты и тип связей между ними.
+ER-диаграммы отражают логическую модель данных To-Be системы и опираются на текущий код `apps/smart_home`: реальная таблица `sensors` показана как источник для будущих сущностей Device, DeviceType, Room и TelemetryData.
+
+Основная обзорная диаграмма:
+
+[ER overview To-Be](schemas/To-Be/ER/er-diagram.puml)
+
+Детализация по базам данных:
+
+- [Current Smart Home DB](schemas/To-Be/ER/smart-home-db.puml)
+- [User DB](schemas/To-Be/ER/user-db.puml)
+- [Device DB](schemas/To-Be/ER/device-db.puml)
+- [Telemetry DB](schemas/To-Be/ER/telemetry-db.puml)
+- [Control DB](schemas/To-Be/ER/control-db.puml)
+- [Переход от текущей таблицы sensors к To-Be сущностям](schemas/To-Be/ER/migration-from-current.puml)
+
+Ключевые связи:
+
+- User — House: один пользователь может владеть несколькими домами.
+- House — Device: дом содержит устройства; место установки хранится в поле `Device.location`, как в текущем `sensors.location`.
+- DeviceType — Device — Module: тип устройства классифицирует устройства, а устройство состоит из одного или нескольких модулей.
+- Device/Module — TelemetryData: устройство и его модуль могут генерировать множество записей телеметрии.
+- User/House/Device — HeatingCommand и HeatingState: пользователь создаёт команды отопления для дома или устройства, а состояние отопления хранится отдельно.
+- sensors — To-Be сущности: текущие поля `type`, `location`, `value`, `status` и `last_updated` переходят в каталог устройств и записи телеметрии.
 
 # Задание 4. Создание и документирование API
 
