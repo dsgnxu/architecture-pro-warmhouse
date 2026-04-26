@@ -1,0 +1,17 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+title Smart Home As-Is. Контекст системы
+
+Person(user, "Пользователь", "Управляет отоплением и смотрит температуру в доме")
+
+System(monolith, "Smart Home монолит", "Go-приложение. Обрабатывает запросы, хранит датчики и получает температуру")
+
+System_Ext(tempApi, "Temperature API", "Отдаёт текущую температуру по комнате или датчику")
+SystemDb_Ext(postgres, "PostgreSQL", "Хранит данные датчиков")
+
+Rel(user, monolith, "Работает через веб/API", "HTTP")
+Rel(monolith, tempApi, "Запрашивает текущую температуру", "HTTP")
+Rel(monolith, postgres, "Читает и сохраняет данные", "SQL")
+
+@enduml
