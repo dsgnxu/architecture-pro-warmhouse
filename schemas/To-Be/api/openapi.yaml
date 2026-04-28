@@ -21,7 +21,7 @@ tags:
   - name: Device Management Service
     description: Устройства, датчики и их состояние
   - name: Monitoring Service
-    description: Текущие и исторические показания температуры
+    description: Текущие показания температуры
   - name: Control Service
     description: Управление отоплением
 

@@ -51,11 +51,13 @@ entity "TelemetryData" as telemetry_data {
     * id : uuid <<PK>>
     --
     * device_id : uuid <<REF>>
+    * location_id : uuid <<REF>>
     legacy_sensor_id : int
     name : varchar
     type : varchar
-    location : varchar
+    legacy_location : varchar
     value : float
+    measured_at : timestamptz
 }
 
 entity "HeatingCommand" as heating_commands {
@@ -67,6 +69,7 @@ entity "HeatingCommand" as heating_commands {
     source_setting_id : uuid <<FK>>
     command_type : varchar
     status : varchar
+    status_values : accepted|queued|executing|executed|failed|rejected
 }
 
 entity "HeatingSetting" as heating_settings {
@@ -83,6 +86,7 @@ users ||--o{ locations : owns
 locations ..o{ devices : "reference only"
 device_types ||--o{ devices : classifies
 devices ..o{ telemetry_data : "reference only"
+locations ..o{ telemetry_data : "reference only"
 users ..o{ heating_commands : "reference only"
 locations ..o{ heating_commands : "reference only"
 devices ..o{ heating_commands : "reference only"

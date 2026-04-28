@@ -1,6 +1,5 @@
 @startuml
 !include <C4/C4_Component>
-
 title Smart Home To-Be. Components: Control Service
 
 AddElementTag("database", $bgColor="#E8F5E9", $fontColor="#000000", $borderColor="#2E7D32")
@@ -14,7 +13,6 @@ System_Ext(controlDevice, "Отопительные устройства", "Вы
 
 Container_Boundary(controlService, "Control Service") {
     Component(commandApi, "Command API", "REST Controller", "Принимает команды включения, выключения и изменения целевой температуры")
-    Component(statusApi, "Status API", "REST Controller", "Возвращает текущее состояние отопления")
     Component(commandHandler, "Command Handler", "Application Service", "Валидирует команду и запускает ее выполнение")
     Component(policyEngine, "Policy Engine", "Domain Component", "Проверяет права, режимы и допустимые переходы состояния")
     Component(policyCache, "Policy Cache", "Cache Service", "Кеш прав пользователя, TTL 10 минут")
@@ -28,7 +26,6 @@ Container_Boundary(controlService, "Control Service") {
 }
 
 Rel(apiGateway, commandApi, "Создает команду отопления", "REST")
-Rel(apiGateway, statusApi, "Получает статус отопления", "REST")
 Rel(commandApi, commandHandler, "Передает команду", "In-process")
 Rel(commandHandler, policyEngine, "Проверяет правила выполнения", "In-process")
 Rel(policyEngine, policyCache, "Проверяет кеш прав", "In-process")
@@ -38,7 +35,6 @@ Rel(commandHandler, statusCache, "Инвалидирует кеш после к�
 Rel(commandHandler, deviceCommandSender, "Отправляет команду устройству", "In-process")
 Rel(deviceCommandSender, controlDevice, "Включить/выключить/изменить режим", "MQTT/HTTP")
 Rel(deviceCommandSender, commandMonitor, "Регистрирует команду для мониторинга", "Async")
-Rel(statusApi, statusCache, "Сначала проверяет кеш статуса", "In-process")
 Rel(statusCache, controlCache, "Читает и сохраняет статус", "Redis")
 Rel(statusCache, controlRepository, "Загружает настройки при cache miss", "In-process")
 Rel(controlRepository, controlDb, "Читает и сохраняет", "SQL")
@@ -54,7 +50,6 @@ Rel(eventPublisher, eventBus, "ControlCommandCreated, ControlStateChanged", "Eve
 Lay_D(apiGateway, commandApi)
 Lay_D(commandApi, commandHandler)
 Lay_D(policyEngine, policyCache)
-Lay_D(statusApi, statusCache)
 Lay_D(statusCache, controlRepository)
 Lay_D(commandHandler, controlRepository)
 Lay_D(statusCache, controlCache)

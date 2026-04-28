@@ -1,6 +1,5 @@
 @startuml
 !include <C4/C4_Container>
-
 title Smart Home To-Be. Диаграмма контейнеров
 
 LAYOUT_TOP_DOWN()
@@ -14,7 +13,7 @@ System_Boundary(smartHome, "Smart Home") {
     Container(apiGateway, "API Gateway ", "HTTP API", "Единая точка входа")
 
     Container(userService, "User Service", "Microservice", "Пользователи, дома, комнаты, права")
-    Container(monitoringService, "Monitoring Service", "Microservice", "Температура из API, текущие и исторические значения")
+    Container(monitoringService, "Monitoring Service", "Microservice", "Текущая температура из Temperature API")
     Container(deviceService, "Device Management Service", "Microservice", "Каталог устройств и датчиков")
     Container(controlService, "Control Service", "Microservice", "Команды, целевой режим и состояние")
 
@@ -28,16 +27,16 @@ System_Boundary(smartHome, "Smart Home") {
     ContainerQueue(eventBus, "Event Bus", "Kafka / RabbitMQ", "Асинхронные доменные события", $tags="event-bus")
 }
 
-System_Ext(tempApi, "Temperature API", "Внешний источник текущей температуры")
+System_Ext(tempApi, "Temperature API", "Единый источник текущей температуры")
 System_Ext(sensorDevice, "Температурные датчики", "Передают показания")
 System_Ext(heatingDevice, "Отопительные устройства", "Выполняют команды отопления")
 
 Rel_D(user, apiGateway, "Работает с системой", "HTTPS")
 
-Rel_D(apiGateway, userService, "Пользователи, дома, комнаты", "REST/HTTP")
-Rel_D(apiGateway, deviceService, "Устройства и датчики", "REST/HTTP")
-Rel_D(apiGateway, monitoringService, "Текущая температура и история", "REST/HTTP")
-Rel_D(apiGateway, controlService, "Управление отоплением", "REST/HTTP")
+Rel_D(apiGateway, userService, "Создание локации", "REST/HTTP")
+Rel_D(apiGateway, deviceService, "Карточка устройства и состояние", "REST/HTTP")
+Rel_D(apiGateway, monitoringService, "Текущая температура", "REST/HTTP")
+Rel_D(apiGateway, controlService, "Команды отопления", "REST/HTTP")
 
 Rel_D(userService, userDb, "Читает и сохраняет", "SQL")
 Rel_D(deviceService, deviceDb, "Читает и сохраняет", "SQL")

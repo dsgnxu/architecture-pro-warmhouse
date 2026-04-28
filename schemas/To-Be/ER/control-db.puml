@@ -34,6 +34,7 @@ entity "HeatingCommand" as heating_commands {
     * command_type : varchar
     target_temperature : decimal
     * status : varchar
+    status_values : accepted|queued|executing|executed|failed|rejected
     * requested_at : timestamp
     executed_at : timestamp
 }

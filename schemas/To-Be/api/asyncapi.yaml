@@ -1,7 +1,7 @@
 asyncapi: 2.6.0
 info:
   title: Smart Home To-Be Event Bus API
-  version: 1.1.0
+  version: 1.2.0
   description: >
     AsyncAPI-контракт для доменных событий To-Be архитектуры Smart Home.
     События передаются через Event Bus и используются микросервисами для
@@ -57,6 +57,117 @@ channels:
       message:
         $ref: "#/components/messages/HomeCreated"
 
+  smart-home.user.room-created:
+    description: >
+      Событие создания комнаты в доме пользователя. Kafka key = eventId, retry
+      topic = smart-home.user.room-created.retry, DLQ topic =
+      smart-home.user.room-created.dlq.
+    publish:
+      operationId: publishRoomCreated
+      summary: User Service публикует RoomCreated
+      message:
+        $ref: "#/components/messages/RoomCreated"
+    subscribe:
+      operationId: subscribeRoomCreated
+      summary: Device Management Service обновляет локальную проекцию комнат
+      x-retry-count: 3
+      x-retry-topic: smart-home.user.room-created.retry
+      x-dlq-topic: smart-home.user.room-created.dlq
+      message:
+        $ref: "#/components/messages/RoomCreated"
+
+  smart-home.user.room-created.retry:
+    description: Retry topic для RoomCreated после временной ошибки consumer'а
+    subscribe:
+      operationId: retryRoomCreated
+      summary: Повторная обработка RoomCreated
+      x-retry-count: 3
+      x-dlq-topic: smart-home.user.room-created.dlq
+      message:
+        $ref: "#/components/messages/RoomCreated"
+
+  smart-home.user.room-created.dlq:
+    description: DLQ topic для RoomCreated после исчерпания retry
+    subscribe:
+      operationId: inspectRoomCreatedDlq
+      summary: Разбор неуспешно обработанных RoomCreated
+      message:
+        $ref: "#/components/messages/RoomCreated"
+
+  smart-home.user.access-changed:
+    description: >
+      Событие изменения прав доступа пользователя к дому или комнате. Kafka key
+      = eventId, retry topic = smart-home.user.access-changed.retry, DLQ topic =
+      smart-home.user.access-changed.dlq.
+    publish:
+      operationId: publishAccessChanged
+      summary: User Service публикует AccessChanged
+      message:
+        $ref: "#/components/messages/AccessChanged"
+    subscribe:
+      operationId: subscribeAccessChanged
+      summary: Device Management Service обновляет локальную проекцию прав доступа
+      x-retry-count: 3
+      x-retry-topic: smart-home.user.access-changed.retry
+      x-dlq-topic: smart-home.user.access-changed.dlq
+      message:
+        $ref: "#/components/messages/AccessChanged"
+
+  smart-home.user.access-changed.retry:
+    description: Retry topic для AccessChanged после временной ошибки consumer'а
+    subscribe:
+      operationId: retryAccessChanged
+      summary: Повторная обработка AccessChanged
+      x-retry-count: 3
+      x-dlq-topic: smart-home.user.access-changed.dlq
+      message:
+        $ref: "#/components/messages/AccessChanged"
+
+  smart-home.user.access-changed.dlq:
+    description: DLQ topic для AccessChanged после исчерпания retry
+    subscribe:
+      operationId: inspectAccessChangedDlq
+      summary: Разбор неуспешно обработанных AccessChanged
+      message:
+        $ref: "#/components/messages/AccessChanged"
+
+  smart-home.device.device-registered:
+    description: >
+      Событие регистрации нового устройства или датчика. Kafka key = eventId,
+      retry topic = smart-home.device.device-registered.retry, DLQ topic =
+      smart-home.device.device-registered.dlq.
+    publish:
+      operationId: publishDeviceRegistered
+      summary: Device Management Service публикует DeviceRegistered
+      message:
+        $ref: "#/components/messages/DeviceRegistered"
+    subscribe:
+      operationId: subscribeDeviceRegistered
+      summary: Monitoring Service обновляет локальную проекцию известных датчиков
+      x-retry-count: 3
+      x-retry-topic: smart-home.device.device-registered.retry
+      x-dlq-topic: smart-home.device.device-registered.dlq
+      message:
+        $ref: "#/components/messages/DeviceRegistered"
+
+  smart-home.device.device-registered.retry:
+    description: Retry topic для DeviceRegistered после временной ошибки consumer'а
+    subscribe:
+      operationId: retryDeviceRegistered
+      summary: Повторная обработка DeviceRegistered
+      x-retry-count: 3
+      x-dlq-topic: smart-home.device.device-registered.dlq
+      message:
+        $ref: "#/components/messages/DeviceRegistered"
+
+  smart-home.device.device-registered.dlq:
+    description: DLQ topic для DeviceRegistered после исчерпания retry
+    subscribe:
+      operationId: inspectDeviceRegisteredDlq
+      summary: Разбор неуспешно обработанных DeviceRegistered
+      message:
+        $ref: "#/components/messages/DeviceRegistered"
+
   smart-home.device.device-updated:
     description: >
       Событие изменения устройства или датчика. Kafka key = eventId, retry topic
@@ -93,6 +204,43 @@ channels:
       summary: Разбор неуспешно обработанных DeviceUpdated
       message:
         $ref: "#/components/messages/DeviceUpdated"
+
+  smart-home.device.device-removed:
+    description: >
+      Событие удаления устройства или датчика из каталога. Kafka key = eventId,
+      retry topic = smart-home.device.device-removed.retry, DLQ topic =
+      smart-home.device.device-removed.dlq.
+    publish:
+      operationId: publishDeviceRemoved
+      summary: Device Management Service публикует DeviceRemoved
+      message:
+        $ref: "#/components/messages/DeviceRemoved"
+    subscribe:
+      operationId: subscribeDeviceRemoved
+      summary: Monitoring Service удаляет или помечает локальную проекцию датчика
+      x-retry-count: 3
+      x-retry-topic: smart-home.device.device-removed.retry
+      x-dlq-topic: smart-home.device.device-removed.dlq
+      message:
+        $ref: "#/components/messages/DeviceRemoved"
+
+  smart-home.device.device-removed.retry:
+    description: Retry topic для DeviceRemoved после временной ошибки consumer'а
+    subscribe:
+      operationId: retryDeviceRemoved
+      summary: Повторная обработка DeviceRemoved
+      x-retry-count: 3
+      x-dlq-topic: smart-home.device.device-removed.dlq
+      message:
+        $ref: "#/components/messages/DeviceRemoved"
+
+  smart-home.device.device-removed.dlq:
+    description: DLQ topic для DeviceRemoved после исчерпания retry
+    subscribe:
+      operationId: inspectDeviceRemovedDlq
+      summary: Разбор неуспешно обработанных DeviceRemoved
+      message:
+        $ref: "#/components/messages/DeviceRemoved"
 
   smart-home.monitoring.temperature-measured:
     description: >
@@ -132,6 +280,43 @@ channels:
       message:
         $ref: "#/components/messages/TemperatureMeasured"
 
+  smart-home.monitoring.sensor-unavailable:
+    description: >
+      Событие недоступности температурного датчика. Kafka key = eventId, retry
+      topic = smart-home.monitoring.sensor-unavailable.retry, DLQ topic =
+      smart-home.monitoring.sensor-unavailable.dlq.
+    publish:
+      operationId: publishSensorUnavailable
+      summary: Monitoring Service публикует SensorUnavailable
+      message:
+        $ref: "#/components/messages/SensorUnavailable"
+    subscribe:
+      operationId: subscribeSensorUnavailable
+      summary: Control Service пересчитывает состояние отопления с учетом недоступности датчика
+      x-retry-count: 3
+      x-retry-topic: smart-home.monitoring.sensor-unavailable.retry
+      x-dlq-topic: smart-home.monitoring.sensor-unavailable.dlq
+      message:
+        $ref: "#/components/messages/SensorUnavailable"
+
+  smart-home.monitoring.sensor-unavailable.retry:
+    description: Retry topic для SensorUnavailable после временной ошибки consumer'а
+    subscribe:
+      operationId: retrySensorUnavailable
+      summary: Повторная обработка SensorUnavailable
+      x-retry-count: 3
+      x-dlq-topic: smart-home.monitoring.sensor-unavailable.dlq
+      message:
+        $ref: "#/components/messages/SensorUnavailable"
+
+  smart-home.monitoring.sensor-unavailable.dlq:
+    description: DLQ topic для SensorUnavailable после исчерпания retry
+    subscribe:
+      operationId: inspectSensorUnavailableDlq
+      summary: Разбор неуспешно обработанных SensorUnavailable
+      message:
+        $ref: "#/components/messages/SensorUnavailable"
+
   smart-home.control.command-created:
     description: >
       Событие создания команды отопления. Kafka key = eventId, retry topic =
@@ -170,6 +355,45 @@ channels:
       message:
         $ref: "#/components/messages/ControlCommandCreated"
 
+  smart-home.control.state-changed:
+    description: >
+      Событие изменения состояния отопления после выполнения команды или
+      перерасчета по телеметрии. Kafka key = eventId, retry topic =
+      smart-home.control.state-changed.retry, DLQ topic =
+      smart-home.control.state-changed.dlq. Если изменение связано с командой,
+      correlationId должен быть равен commandId.
+    publish:
+      operationId: publishControlStateChanged
+      summary: Control Service публикует ControlStateChanged
+      message:
+        $ref: "#/components/messages/ControlStateChanged"
+    subscribe:
+      operationId: subscribeControlStateChanged
+      summary: Аудит, мониторинг или интеграционные потребители получают изменение состояния
+      x-retry-count: 3
+      x-retry-topic: smart-home.control.state-changed.retry
+      x-dlq-topic: smart-home.control.state-changed.dlq
+      message:
+        $ref: "#/components/messages/ControlStateChanged"
+
+  smart-home.control.state-changed.retry:
+    description: Retry topic для ControlStateChanged после временной ошибки consumer'а
+    subscribe:
+      operationId: retryControlStateChanged
+      summary: Повторная обработка ControlStateChanged
+      x-retry-count: 3
+      x-dlq-topic: smart-home.control.state-changed.dlq
+      message:
+        $ref: "#/components/messages/ControlStateChanged"
+
+  smart-home.control.state-changed.dlq:
+    description: DLQ topic для ControlStateChanged после исчерпания retry
+    subscribe:
+      operationId: inspectControlStateChangedDlq
+      summary: Разбор неуспешно обработанных ControlStateChanged
+      message:
+        $ref: "#/components/messages/ControlStateChanged"
+
 components:
   messages:
     HomeCreated:
@@ -205,6 +429,106 @@ components:
             name: Квартира
             timezone: Europe/Moscow
 
+    RoomCreated:
+      name: RoomCreated
+      title: Room created event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/RoomCreatedPayload"
+      examples:
+        - name: livingRoomCreated
+          summary: Создана комната в доме
+          headers:
+            eventId: b2b6e431-614d-493d-b8aa-9346f1f83fc6
+            eventType: RoomCreated
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:21:00Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: 0871cc0c-6a3d-4197-9631-bfb44fdb8360
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:21:00Z"
+            roomId: 1f2d8d56-793a-407b-9125-5946978c3b6f
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            name: Гостиная
+
+    AccessChanged:
+      name: AccessChanged
+      title: Access changed event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/AccessChangedPayload"
+      examples:
+        - name: memberGrantedAccess
+          summary: Пользователю выдан доступ к дому
+          headers:
+            eventId: 8c3c9e57-0298-4a31-a3e3-2c5539e73d5e
+            eventType: AccessChanged
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:22:00Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: 8c3c9e57-0298-4a31-a3e3-2c5539e73d5e
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:22:00Z"
+            userId: 3a2f4bf0-1631-4b65-b8a6-5942f0fa9ffc
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            role: member
+            accessStatus: granted
+
+    DeviceRegistered:
+      name: DeviceRegistered
+      title: Device registered event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/DeviceRegisteredPayload"
+      examples:
+        - name: temperatureSensorRegistered
+          summary: Зарегистрирован температурный датчик
+          headers:
+            eventId: 302d3aba-956d-498d-a3d2-7e2fd1867b87
+            eventType: DeviceRegistered
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:23:00Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: 302d3aba-956d-498d-a3d2-7e2fd1867b87
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:23:00Z"
+            deviceId: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            typeCode: temperature_sensor
+            name: Датчик температуры
+            placement: Гостиная
+            status: online
+
     DeviceUpdated:
       name: DeviceUpdated
       title: Device updated event
@@ -239,6 +563,39 @@ components:
             status: offline
             lastSeenAt: "2026-04-26T08:10:00Z"
             deviceStateActualUntil: "2026-04-26T08:29:30Z"
+
+    DeviceRemoved:
+      name: DeviceRemoved
+      title: Device removed event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/DeviceRemovedPayload"
+      examples:
+        - name: temperatureSensorRemoved
+          summary: Датчик удален из каталога
+          headers:
+            eventId: cfe1d0fb-aeb3-45cd-91b8-9f4922e52c1d
+            eventType: DeviceRemoved
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:24:45Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: cfe1d0fb-aeb3-45cd-91b8-9f4922e52c1d
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:24:45Z"
+            deviceId: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            removedAt: "2026-04-26T08:24:45Z"
+            reason: user_request
 
     TemperatureMeasured:
       name: TemperatureMeasured
@@ -276,6 +633,40 @@ components:
             status: normal
             measuredAt: "2026-04-26T08:25:15Z"
 
+    SensorUnavailable:
+      name: SensorUnavailable
+      title: Sensor unavailable event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/SensorUnavailablePayload"
+      examples:
+        - name: sensorTimeout
+          summary: Датчик не передает показания
+          headers:
+            eventId: eec75a14-210b-4393-83db-eb3d132ef915
+            eventType: SensorUnavailable
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:25:30Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: eec75a14-210b-4393-83db-eb3d132ef915
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:25:30Z"
+            deviceId: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            status: unavailable
+            unavailableSince: "2026-04-26T08:10:00Z"
+            reason: no_recent_measurements
+
     ControlCommandCreated:
       name: ControlCommandCreated
       title: Control command created event
@@ -312,6 +703,44 @@ components:
             targetTemperature: 23.0
             status: accepted
             requestedAt: "2026-04-26T08:26:00Z"
+
+    ControlStateChanged:
+      name: ControlStateChanged
+      title: Control state changed event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/ControlStateChangedPayload"
+      examples:
+        - name: heatingStateUpdated
+          summary: Состояние отопления изменилось после выполнения команды
+          headers:
+            eventId: 6fcbbfa0-0765-4fd6-bd29-8eb30164f642
+            eventType: ControlStateChanged
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:26:20Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: 2fe7712c-4715-4e8b-93ad-b14a0d262451
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:26:20Z"
+            stateId: 51a46248-72eb-43d5-844d-6f473a8e497a
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            targetDeviceId: 4482b9d2-323b-4d62-b456-3db4fda04997
+            commandId: 2fe7712c-4715-4e8b-93ad-b14a0d262451
+            mode: heat
+            status: heating
+            targetTemperature: 23.0
+            currentTemperature: 22.4
+            changedAt: "2026-04-26T08:26:20Z"
 
   schemas:
     EventHeaders:
@@ -388,6 +817,99 @@ components:
             timezone:
               type: string
 
+    RoomCreatedPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - roomId
+            - locationId
+            - name
+          properties:
+            roomId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            name:
+              type: string
+            floor:
+              type: integer
+              nullable: true
+
+    AccessChangedPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - userId
+            - locationId
+            - role
+            - accessStatus
+          properties:
+            userId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            roomId:
+              type: string
+              format: uuid
+              nullable: true
+              description: Заполняется, если доступ изменен только для комнаты.
+            role:
+              type: string
+              enum:
+                - owner
+                - member
+                - guest
+            accessStatus:
+              type: string
+              enum:
+                - granted
+                - changed
+                - revoked
+
+    DeviceRegisteredPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - deviceId
+            - locationId
+            - typeCode
+            - name
+            - placement
+            - status
+          properties:
+            deviceId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            typeCode:
+              type: string
+            name:
+              type: string
+            placement:
+              type: string
+            serialNumber:
+              type: string
+              nullable: true
+            status:
+              type: string
+              enum:
+                - online
+                - offline
+                - maintenance
+            registeredAt:
+              type: string
+              format: date-time
+              description: Если не задано, используется eventTimestamp.
+
     DeviceUpdatedPayload:
       allOf:
         - $ref: "#/components/schemas/BaseEventPayload"
@@ -422,6 +944,32 @@ components:
               type: string
               format: date-time
               description: Время, до которого состояние устройства считается актуальным
+
+    DeviceRemovedPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - deviceId
+            - locationId
+            - removedAt
+          properties:
+            deviceId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            removedAt:
+              type: string
+              format: date-time
+            reason:
+              type: string
+              enum:
+                - user_request
+                - replacement
+                - decommissioned
+                - unknown
 
     TemperatureMeasuredPayload:
       allOf:
@@ -463,6 +1011,38 @@ components:
             measuredAt:
               type: string
               format: date-time
+
+    SensorUnavailablePayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - deviceId
+            - locationId
+            - status
+            - unavailableSince
+            - reason
+          properties:
+            deviceId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+                - unavailable
+            unavailableSince:
+              type: string
+              format: date-time
+            reason:
+              type: string
+              enum:
+                - no_recent_measurements
+                - device_offline
+                - invalid_measurement
+                - external_api_error
 
     ControlCommandCreatedPayload:
       allOf:
@@ -511,5 +1091,58 @@ components:
                 - failed
                 - rejected
             requestedAt:
+              type: string
+              format: date-time
+
+    ControlStateChangedPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - stateId
+            - locationId
+            - mode
+            - status
+            - changedAt
+          properties:
+            stateId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            targetDeviceId:
+              type: string
+              format: uuid
+              nullable: true
+            commandId:
+              type: string
+              format: uuid
+              nullable: true
+              description: Заполняется, если изменение состояния связано с командой.
+            mode:
+              type: string
+              enum:
+                - off
+                - heat
+                - auto
+                - eco
+            status:
+              type: string
+              enum:
+                - off
+                - heating
+                - target_reached
+                - unavailable
+                - failed
+            targetTemperature:
+              type: number
+              format: double
+              nullable: true
+            currentTemperature:
+              type: number
+              format: double
+              nullable: true
+            changedAt:
               type: string
               format: date-time

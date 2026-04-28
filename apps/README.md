@@ -16,7 +16,7 @@ The easiest way to start the application is to use Docker Compose:
 
 This script will:
 
-1. Build and start the PostgreSQL and application containers
+1. Build and start the PostgreSQL, Temperature API, application and local gateway containers
 2. Wait for the services to be ready
 3. Display information about how to access the API
 
@@ -26,7 +26,17 @@ Alternatively, you can run Docker Compose directly:
 docker-compose up -d
 ```
 
-The API will be available at http://localhost:8080
+The API will be available at http://localhost:8080.
+
+The local HTTPS gateway will be available at https://api.warmhouse.local.
+To use this hostname from Postman or a browser, add it to `/etc/hosts`:
+
+```text
+127.0.0.1 api.warmhouse.local
+```
+
+The gateway uses a local TLS certificate. If Postman rejects it, disable SSL
+certificate verification for local testing.
 
 ### Option 2: Manual setup
 
@@ -53,6 +63,7 @@ A Postman collection is provided for testing the API. Import the `smarthome-api.
 
 - `GET /health` - Health check
 - `GET /api/v1/sensors` - Get all sensors
+- `GET https://api.warmhouse.local/v1/devices` - Get all sensors through the local gateway alias
 - `GET /api/v1/sensors/:id` - Get a specific sensor
 - `POST /api/v1/sensors` - Create a new sensor
 - `PUT /api/v1/sensors/:id` - Update a sensor

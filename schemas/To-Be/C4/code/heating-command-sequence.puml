@@ -16,7 +16,7 @@ participant "Command Monitor" as monitor
 queue "Event Bus" as bus #FFF3E0
 participant "Control Device" as device
 
-user -> gateway: PATCH /heating/devices/{id}/state
+user -> gateway: POST /heating/commands
 gateway -> commandApi: route command
 commandApi -> handler: handle(command)
 handler -> policy: validate(command, user, device)
@@ -60,8 +60,9 @@ else command is invalid
 else command is valid
     repository --> policy: device exists and online
     policy --> handler: ok
-    handler -> repository: save ControlCommand(status=PENDING)
+    handler -> repository: save HeatingCommand(status=accepted)
     repository -> db: insert command
+    handler -> bus: publish ControlCommandCreated
     handler -> statusCache: invalidate status cache
     statusCache -> redis: delete status key
     handler -> sender: send(command)
@@ -71,24 +72,22 @@ else command is valid
     alt device accepted
         device --> sender: accepted
         sender --> handler: delivery accepted
-        handler -> repository: update command status=SENT
+        handler -> repository: update command status=executing
         repository -> db: save status
-        handler -> bus: publish ControlCommandCreated
         commandApi --> gateway: 202 Accepted
         gateway --> user: command accepted
     else device rejected
         device --> sender: rejected
         sender --> handler: delivery failed
-        handler -> repository: update command status=REJECTED
+        handler -> repository: update command status=rejected
         repository -> db: save status
-        handler -> bus: publish ControlCommandFailed
-        commandApi --> gateway: 422 Unprocessable Entity
+        handler -> bus: publish ControlStateChanged(status=failed)
+        commandApi --> gateway: 409 Conflict
         gateway --> user: command rejected by device
     else timeout
         sender -> monitor: command timeout
-        monitor -> repository: update command status=TIMEOUT
+        monitor -> repository: update command status=queued
         repository -> db: save status
-        monitor -> bus: publish ControlCommandFailed
         commandApi --> gateway: 202 Accepted
         gateway --> user: command accepted for async retry
     end

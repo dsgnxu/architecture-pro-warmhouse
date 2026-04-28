@@ -9,24 +9,30 @@ entity "Device\nexternal ref" as devices {
     * id : uuid <<REF>>
 }
 
+entity "Location\nexternal ref" as locations {
+    * id : uuid <<REF>>
+}
+
 entity "TelemetryData" as telemetry_data {
     * id : uuid <<PK>>
     --
     * device_id : uuid <<REF>>
+    * location_id : uuid <<REF>>
     legacy_sensor_id : int
     --
     * name : varchar(100)
     * type : varchar(50)
-    * location : varchar(100)
+    legacy_location : varchar(100)
     --
     value : float
     unit : varchar(20)
     * status : varchar(20)
     --
-    * last_updated : timestamptz
+    * measured_at : timestamptz
     * created_at : timestamptz
 }
 
+locations ..o{ telemetry_data : "reference only, no cross-database FK"
 devices ..o{ telemetry_data : "reference only, no cross-database FK"
 
 @enduml
