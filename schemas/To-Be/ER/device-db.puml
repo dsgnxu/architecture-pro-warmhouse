@@ -15,11 +15,15 @@ entity "DeviceType" as device_types {
     * created_at : timestamp
 }
 
+entity "Location\nexternal ref" as locations {
+    * id : uuid <<REF>>
+}
+
 entity "Device" as devices {
     * id : uuid <<PK>>
     --
     * type_id : uuid <<FK>>
-    * location_id : uuid <<FK>>
+    * location_id : uuid <<REF>>
     legacy_sensor_id : int <<UK>>
     serial_number : varchar <<UK>>
     * name : varchar
@@ -32,5 +36,6 @@ entity "Device" as devices {
 }
 
 device_types ||--o{ devices : classifies
+locations ..o{ devices : "reference only, no cross-database FK"
 
 @enduml

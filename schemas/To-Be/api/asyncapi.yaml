@@ -1,0 +1,515 @@
+asyncapi: 2.6.0
+info:
+  title: Smart Home To-Be Event Bus API
+  version: 1.1.0
+  description: >
+    AsyncAPI-контракт для доменных событий To-Be архитектуры Smart Home.
+    События передаются через Event Bus и используются микросервисами для
+    асинхронной синхронизации локальных проекций без прямого доступа к чужим БД.
+    Для идемпотентности Kafka message key должен быть равен eventId.
+servers:
+  production:
+    url: event-bus.smart-home.example.com:9092
+    protocol: kafka
+    description: Production Kafka cluster
+  local:
+    url: localhost:9092
+    protocol: kafka
+    description: Local development Kafka broker
+
+defaultContentType: application/json
+
+channels:
+  smart-home.user.home-created:
+    description: >
+      Событие создания дома или основной локации пользователя. Kafka key =
+      eventId, retry topic = smart-home.user.home-created.retry, DLQ topic =
+      smart-home.user.home-created.dlq.
+    publish:
+      operationId: publishHomeCreated
+      summary: User Service публикует HomeCreated
+      message:
+        $ref: "#/components/messages/HomeCreated"
+    subscribe:
+      operationId: subscribeHomeCreated
+      summary: Device Management Service обновляет локальную проекцию локаций
+      x-retry-count: 3
+      x-retry-topic: smart-home.user.home-created.retry
+      x-dlq-topic: smart-home.user.home-created.dlq
+      message:
+        $ref: "#/components/messages/HomeCreated"
+
+  smart-home.user.home-created.retry:
+    description: Retry topic для HomeCreated после временной ошибки consumer'а
+    subscribe:
+      operationId: retryHomeCreated
+      summary: Повторная обработка HomeCreated
+      x-retry-count: 3
+      x-dlq-topic: smart-home.user.home-created.dlq
+      message:
+        $ref: "#/components/messages/HomeCreated"
+
+  smart-home.user.home-created.dlq:
+    description: DLQ topic для HomeCreated после исчерпания retry
+    subscribe:
+      operationId: inspectHomeCreatedDlq
+      summary: Разбор неуспешно обработанных HomeCreated
+      message:
+        $ref: "#/components/messages/HomeCreated"
+
+  smart-home.device.device-updated:
+    description: >
+      Событие изменения устройства или датчика. Kafka key = eventId, retry topic
+      = smart-home.device.device-updated.retry, DLQ topic =
+      smart-home.device.device-updated.dlq.
+    publish:
+      operationId: publishDeviceUpdated
+      summary: Device Management Service публикует DeviceUpdated
+      message:
+        $ref: "#/components/messages/DeviceUpdated"
+    subscribe:
+      operationId: subscribeDeviceUpdated
+      summary: Monitoring Service обновляет локальную проекцию известных датчиков
+      x-retry-count: 3
+      x-retry-topic: smart-home.device.device-updated.retry
+      x-dlq-topic: smart-home.device.device-updated.dlq
+      message:
+        $ref: "#/components/messages/DeviceUpdated"
+
+  smart-home.device.device-updated.retry:
+    description: Retry topic для DeviceUpdated после временной ошибки consumer'а
+    subscribe:
+      operationId: retryDeviceUpdated
+      summary: Повторная обработка DeviceUpdated
+      x-retry-count: 3
+      x-dlq-topic: smart-home.device.device-updated.dlq
+      message:
+        $ref: "#/components/messages/DeviceUpdated"
+
+  smart-home.device.device-updated.dlq:
+    description: DLQ topic для DeviceUpdated после исчерпания retry
+    subscribe:
+      operationId: inspectDeviceUpdatedDlq
+      summary: Разбор неуспешно обработанных DeviceUpdated
+      message:
+        $ref: "#/components/messages/DeviceUpdated"
+
+  smart-home.monitoring.temperature-measured:
+    description: >
+      Событие нового измерения температуры. Kafka key = eventId, retry topic =
+      smart-home.monitoring.temperature-measured.retry, DLQ topic =
+      smart-home.monitoring.temperature-measured.dlq. Если измерение связано с
+      командой отопления, correlationId должен быть равен commandId.
+    publish:
+      operationId: publishTemperatureMeasured
+      summary: Monitoring Service публикует TemperatureMeasured
+      message:
+        $ref: "#/components/messages/TemperatureMeasured"
+    subscribe:
+      operationId: subscribeTemperatureMeasured
+      summary: Control Service пересчитывает состояние отопления
+      x-retry-count: 3
+      x-retry-topic: smart-home.monitoring.temperature-measured.retry
+      x-dlq-topic: smart-home.monitoring.temperature-measured.dlq
+      message:
+        $ref: "#/components/messages/TemperatureMeasured"
+
+  smart-home.monitoring.temperature-measured.retry:
+    description: Retry topic для TemperatureMeasured после временной ошибки consumer'а
+    subscribe:
+      operationId: retryTemperatureMeasured
+      summary: Повторная обработка TemperatureMeasured
+      x-retry-count: 3
+      x-dlq-topic: smart-home.monitoring.temperature-measured.dlq
+      message:
+        $ref: "#/components/messages/TemperatureMeasured"
+
+  smart-home.monitoring.temperature-measured.dlq:
+    description: DLQ topic для TemperatureMeasured после исчерпания retry
+    subscribe:
+      operationId: inspectTemperatureMeasuredDlq
+      summary: Разбор неуспешно обработанных TemperatureMeasured
+      message:
+        $ref: "#/components/messages/TemperatureMeasured"
+
+  smart-home.control.command-created:
+    description: >
+      Событие создания команды отопления. Kafka key = eventId, retry topic =
+      smart-home.control.command-created.retry, DLQ topic =
+      smart-home.control.command-created.dlq. correlationId должен быть равен
+      commandId, чтобы последующие события можно было связать с командой.
+    publish:
+      operationId: publishControlCommandCreated
+      summary: Control Service публикует ControlCommandCreated
+      message:
+        $ref: "#/components/messages/ControlCommandCreated"
+    subscribe:
+      operationId: subscribeControlCommandCreated
+      summary: Аудит, мониторинг или интеграционные потребители получают команду
+      x-retry-count: 3
+      x-retry-topic: smart-home.control.command-created.retry
+      x-dlq-topic: smart-home.control.command-created.dlq
+      message:
+        $ref: "#/components/messages/ControlCommandCreated"
+
+  smart-home.control.command-created.retry:
+    description: Retry topic для ControlCommandCreated после временной ошибки consumer'а
+    subscribe:
+      operationId: retryControlCommandCreated
+      summary: Повторная обработка ControlCommandCreated
+      x-retry-count: 3
+      x-dlq-topic: smart-home.control.command-created.dlq
+      message:
+        $ref: "#/components/messages/ControlCommandCreated"
+
+  smart-home.control.command-created.dlq:
+    description: DLQ topic для ControlCommandCreated после исчерпания retry
+    subscribe:
+      operationId: inspectControlCommandCreatedDlq
+      summary: Разбор неуспешно обработанных ControlCommandCreated
+      message:
+        $ref: "#/components/messages/ControlCommandCreated"
+
+components:
+  messages:
+    HomeCreated:
+      name: HomeCreated
+      title: Home created event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/HomeCreatedPayload"
+      examples:
+        - name: flatCreated
+          summary: Создана квартира пользователя
+          headers:
+            eventId: 0871cc0c-6a3d-4197-9631-bfb44fdb8360
+            eventType: HomeCreated
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:20:00Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: 0871cc0c-6a3d-4197-9631-bfb44fdb8360
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:20:00Z"
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            ownerUserId: 7f2f6f7c-66a7-4f4d-83a6-5deed4f06701
+            name: Квартира
+            timezone: Europe/Moscow
+
+    DeviceUpdated:
+      name: DeviceUpdated
+      title: Device updated event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/DeviceUpdatedPayload"
+      examples:
+        - name: sensorOffline
+          summary: Датчик стал недоступен
+          headers:
+            eventId: 69e688bd-6aa8-4660-8b87-dd6c970b74fb
+            eventType: DeviceUpdated
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:24:30Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: 69e688bd-6aa8-4660-8b87-dd6c970b74fb
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:24:30Z"
+            deviceId: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            typeCode: temperature_sensor
+            status: offline
+            lastSeenAt: "2026-04-26T08:10:00Z"
+            deviceStateActualUntil: "2026-04-26T08:29:30Z"
+
+    TemperatureMeasured:
+      name: TemperatureMeasured
+      title: Temperature measured event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/TemperatureMeasuredPayload"
+      examples:
+        - name: livingRoomTemperature
+          summary: Новое измерение температуры
+          headers:
+            eventId: 993b066b-bc3d-405d-9968-09db2045f00e
+            eventType: TemperatureMeasured
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:25:15Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: 2fe7712c-4715-4e8b-93ad-b14a0d262451
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:25:15Z"
+            telemetryId: 66df48b7-6b40-4010-99e9-e9d8b6ecfa60
+            deviceId: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            value: 22.4
+            unit: celsius
+            status: normal
+            measuredAt: "2026-04-26T08:25:15Z"
+
+    ControlCommandCreated:
+      name: ControlCommandCreated
+      title: Control command created event
+      contentType: application/json
+      x-kafka-message-key: eventId
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Kafka message key. Должен совпадать с headers.eventId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/ControlCommandCreatedPayload"
+      examples:
+        - name: heatingCommandAccepted
+          summary: Создана команда отопления
+          headers:
+            eventId: 44b87af3-8f27-4aac-bd01-0ac2c8fb75fa
+            eventType: ControlCommandCreated
+            schemaVersion: 1
+            occurredAt: "2026-04-26T08:26:00Z"
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+            correlationId: 2fe7712c-4715-4e8b-93ad-b14a0d262451
+          payload:
+            schemaVersion: 1
+            eventTimestamp: "2026-04-26T08:26:00Z"
+            commandId: 2fe7712c-4715-4e8b-93ad-b14a0d262451
+            userId: 7f2f6f7c-66a7-4f4d-83a6-5deed4f06701
+            locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+            targetDeviceId: 4482b9d2-323b-4d62-b456-3db4fda04997
+            commandType: set_temperature
+            targetTemperature: 23.0
+            status: accepted
+            requestedAt: "2026-04-26T08:26:00Z"
+
+  schemas:
+    EventHeaders:
+      type: object
+      required:
+        - eventId
+        - eventType
+        - schemaVersion
+        - occurredAt
+        - traceparent
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: >
+            Уникальный идентификатор события для идемпотентной обработки.
+            Kafka message key должен быть равен этому значению.
+        eventType:
+          type: string
+          description: Имя доменного события
+        schemaVersion:
+          type: integer
+          minimum: 1
+          description: Версия схемы события для безопасной эволюции контрактов
+        occurredAt:
+          type: string
+          format: date-time
+          description: Время возникновения события в сервисе-владельце
+        traceparent:
+          type: string
+          pattern: "^[\\da-f]{2}-[\\da-f]{32}-[\\da-f]{16}-[\\da-f]{2}$"
+          description: W3C Trace Context traceparent для распределенной трассировки
+        tracestate:
+          type: string
+          description: W3C Trace Context tracestate, если используется провайдером трассировки
+        correlationId:
+          type: string
+          description: >
+            Идентификатор бизнес-процесса. Для событий, связанных с командой
+            отопления, должен быть равен commandId.
+
+    BaseEventPayload:
+      type: object
+      required:
+        - schemaVersion
+        - eventTimestamp
+      properties:
+        schemaVersion:
+          type: integer
+          minimum: 1
+          description: Версия payload-схемы, дублируется для автономной обработки тела события
+        eventTimestamp:
+          type: string
+          format: date-time
+          description: Бизнес-время изменения состояния, отдельное от времени публикации события
+
+    HomeCreatedPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - locationId
+            - ownerUserId
+            - name
+          properties:
+            locationId:
+              type: string
+              format: uuid
+            ownerUserId:
+              type: string
+              format: uuid
+            name:
+              type: string
+            timezone:
+              type: string
+
+    DeviceUpdatedPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - deviceId
+            - locationId
+            - typeCode
+            - status
+            - deviceStateActualUntil
+          properties:
+            deviceId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            typeCode:
+              type: string
+            status:
+              type: string
+              enum:
+                - online
+                - offline
+                - maintenance
+                - removed
+            lastSeenAt:
+              type: string
+              format: date-time
+              description: Последний момент связи с устройством, может быть раньше eventTimestamp
+            deviceStateActualUntil:
+              type: string
+              format: date-time
+              description: Время, до которого состояние устройства считается актуальным
+
+    TemperatureMeasuredPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - telemetryId
+            - deviceId
+            - locationId
+            - value
+            - unit
+            - status
+            - measuredAt
+          properties:
+            telemetryId:
+              type: string
+              format: uuid
+            deviceId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            value:
+              type: number
+              format: double
+            unit:
+              type: string
+              enum:
+                - celsius
+                - fahrenheit
+            status:
+              type: string
+              enum:
+                - normal
+                - warning
+                - critical
+                - unavailable
+            measuredAt:
+              type: string
+              format: date-time
+
+    ControlCommandCreatedPayload:
+      allOf:
+        - $ref: "#/components/schemas/BaseEventPayload"
+        - type: object
+          required:
+            - commandId
+            - userId
+            - locationId
+            - commandType
+            - status
+            - requestedAt
+          properties:
+            commandId:
+              type: string
+              format: uuid
+              description: Также используется как correlationId для связанных событий
+            userId:
+              type: string
+              format: uuid
+            locationId:
+              type: string
+              format: uuid
+            targetDeviceId:
+              type: string
+              format: uuid
+              nullable: true
+            commandType:
+              type: string
+              enum:
+                - turn_on
+                - turn_off
+                - set_temperature
+                - set_mode
+            targetTemperature:
+              type: number
+              format: double
+              nullable: true
+            status:
+              type: string
+              enum:
+                - accepted
+                - queued
+                - executing
+                - executed
+                - failed
+                - rejected
+            requestedAt:
+              type: string
+              format: date-time

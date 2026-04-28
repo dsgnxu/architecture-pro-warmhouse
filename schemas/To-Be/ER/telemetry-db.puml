@@ -6,13 +6,13 @@ hide circle
 skinparam linetype ortho
 
 entity "Device\nexternal ref" as devices {
-    * id : uuid <<PK>>
+    * id : uuid <<REF>>
 }
 
 entity "TelemetryData" as telemetry_data {
     * id : uuid <<PK>>
     --
-    * device_id : uuid <<FK>>
+    * device_id : uuid <<REF>>
     legacy_sensor_id : int
     --
     * name : varchar(100)
@@ -27,6 +27,6 @@ entity "TelemetryData" as telemetry_data {
     * created_at : timestamptz
 }
 
-devices ||--o{ telemetry_data : has_measurements
+devices ..o{ telemetry_data : "reference only, no cross-database FK"
 
 @enduml
