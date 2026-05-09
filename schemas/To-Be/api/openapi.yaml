@@ -1,0 +1,916 @@
+openapi: 3.0.3
+info:
+  title: Smart Home To-Be API
+  version: 1.0.0
+  description: >
+    REST API для взаимодействия с микросервисами To-Be архитектуры Smart Home
+    через API Gateway. Контракт покрывает основные операции User Service,
+    Device Management Service, Monitoring Service и Control Service.
+servers:
+  - url: https://api.smart-home.example.com/api/v1
+    description: Production API Gateway
+  - url: http://localhost:8080/api/v1
+    description: Local development gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: Platform
+    description: Служебные проверки доступности и готовности
+  - name: User Service
+    description: Пользователи, дома и помещения
+  - name: Device Management Service
+    description: Устройства, датчики и их состояние
+  - name: Monitoring Service
+    description: Текущие показания температуры
+  - name: Control Service
+    description: Управление отоплением
+
+paths:
+  /health:
+    get:
+      tags:
+        - Platform
+      summary: Проверить, что API Gateway запущен
+      description: >
+        Liveness probe для оркестратора. Возвращает успешный ответ, если
+        процесс API Gateway работает и может обслуживать HTTP-запросы.
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Процесс работает
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+              examples:
+                alive:
+                  value:
+                    status: ok
+                    service: api-gateway
+                    checkedAt: "2026-04-26T08:27:00Z"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /ready:
+    get:
+      tags:
+        - Platform
+      summary: Проверить готовность API Gateway и зависимостей
+      description: >
+        Readiness probe для оркестратора. Проверяет, что Gateway может
+        маршрутизировать запросы и видит критичные зависимости: микросервисы,
+        Event Bus и необходимые backing services.
+      operationId: getReadiness
+      security: []
+      responses:
+        "200":
+          description: Сервис готов принимать трафик
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessStatus"
+              examples:
+                ready:
+                  value:
+                    status: ready
+                    service: api-gateway
+                    checkedAt: "2026-04-26T08:27:01Z"
+                    dependencies:
+                      user-service: ok
+                      device-service: ok
+                      monitoring-service: ok
+                      control-service: ok
+                      event-bus: ok
+        "503":
+          description: Сервис временно не готов принимать трафик
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessStatus"
+              examples:
+                notReady:
+                  value:
+                    status: not_ready
+                    service: api-gateway
+                    checkedAt: "2026-04-26T08:27:01Z"
+                    dependencies:
+                      user-service: ok
+                      device-service: ok
+                      monitoring-service: degraded
+                      control-service: ok
+                      event-bus: ok
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /locations:
+    post:
+      tags:
+        - User Service
+      summary: Создать локацию
+      description: >
+        Создает дом, квартиру или помещение пользователя. После успешного
+        создания User Service публикует доменное событие HomeCreated или
+        RoomCreated во внутренний Event Bus.
+      operationId: createLocation
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLocationRequest"
+            examples:
+              flat:
+                summary: Квартира пользователя
+                value:
+                  ownerUserId: 7f2f6f7c-66a7-4f4d-83a6-5deed4f06701
+                  name: Квартира
+                  address: Москва, ул. Теплая, 12
+                  timezone: Europe/Moscow
+      responses:
+        "201":
+          description: Локация создана
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Location"
+              examples:
+                created:
+                  value:
+                    id: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+                    ownerUserId: 7f2f6f7c-66a7-4f4d-83a6-5deed4f06701
+                    name: Квартира
+                    address: Москва, ул. Теплая, 12
+                    timezone: Europe/Moscow
+                    createdAt: "2026-04-26T08:20:00Z"
+                    updatedAt: "2026-04-26T08:20:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Локация с таким именем уже существует у пользователя
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                duplicate:
+                  value:
+                    code: LOCATION_ALREADY_EXISTS
+                    message: Location with this name already exists for owner
+                    requestId: req-7b7c4f0d
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /devices/{deviceId}:
+    get:
+      tags:
+        - Device Management Service
+      summary: Получить информацию об устройстве
+      description: >
+        Возвращает карточку устройства или датчика из Device DB. Поле
+        legacySensorId связывает устройство с текущей таблицей sensors из
+        монолита.
+      operationId: getDevice
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - $ref: "#/components/parameters/DeviceId"
+      responses:
+        "200":
+          description: Устройство найдено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+              examples:
+                temperatureSensor:
+                  value:
+                    id: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+                    type:
+                      id: 4d4e20a4-3f37-48d4-9da3-58b9a7ab6d12
+                      code: temperature_sensor
+                      name: Температурный датчик
+                      category: sensor
+                      defaultUnit: celsius
+                    locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+                    legacySensorId: 15
+                    serialNumber: TS-2026-00015
+                    name: Датчик температуры в гостиной
+                    placement: Гостиная
+                    status: online
+                    firmwareVersion: 1.4.2
+                    lastSeenAt: "2026-04-26T08:22:31Z"
+                    createdAt: "2026-04-20T12:00:00Z"
+                    updatedAt: "2026-04-26T08:22:31Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Устройство не найдено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notFound:
+                  value:
+                    code: DEVICE_NOT_FOUND
+                    message: Device was not found
+                    requestId: req-7b7c4f0d
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /devices/{deviceId}/state:
+    patch:
+      tags:
+        - Device Management Service
+      summary: Обновить состояние устройства
+      description: >
+        Обновляет оперативное состояние устройства: статус, последнее время
+        связи, прошивку или placement. После изменения Device Management Service
+        публикует DeviceUpdated во внутренний Event Bus.
+      operationId: updateDeviceState
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - $ref: "#/components/parameters/DeviceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDeviceStateRequest"
+            examples:
+              offline:
+                summary: Устройство стало недоступно
+                value:
+                  status: offline
+                  lastSeenAt: "2026-04-26T08:10:00Z"
+              firmwareUpdate:
+                summary: Обновилась версия прошивки
+                value:
+                  status: online
+                  firmwareVersion: 1.4.3
+                  lastSeenAt: "2026-04-26T08:24:10Z"
+      responses:
+        "200":
+          description: Состояние устройства обновлено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+              examples:
+                updated:
+                  value:
+                    id: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+                    type:
+                      id: 4d4e20a4-3f37-48d4-9da3-58b9a7ab6d12
+                      code: temperature_sensor
+                      name: Температурный датчик
+                      category: sensor
+                      defaultUnit: celsius
+                    locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+                    legacySensorId: 15
+                    serialNumber: TS-2026-00015
+                    name: Датчик температуры в гостиной
+                    placement: Гостиная
+                    status: offline
+                    firmwareVersion: 1.4.2
+                    lastSeenAt: "2026-04-26T08:10:00Z"
+                    createdAt: "2026-04-20T12:00:00Z"
+                    updatedAt: "2026-04-26T08:24:30Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Устройство не найдено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notFound:
+                  value:
+                    code: DEVICE_NOT_FOUND
+                    message: Device was not found
+                    requestId: req-7b7c4f0d
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /locations/{locationId}/temperature/current:
+    get:
+      tags:
+        - Monitoring Service
+      summary: Получить текущую температуру
+      description: >
+        Возвращает актуальную температуру по локации. Monitoring Service сначала
+        проверяет Redis cache со sliding TTL 5 минут, затем при необходимости
+        обращается к Telemetry DB или внешнему Temperature API.
+      operationId: getCurrentTemperature
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - $ref: "#/components/parameters/LocationId"
+        - name: source
+          in: query
+          required: false
+          description: Предпочтительный источник данных
+          schema:
+            type: string
+            enum:
+              - auto
+              - cache
+              - external_api
+            default: auto
+      responses:
+        "200":
+          description: Текущая температура получена
+          headers:
+            X-Cache:
+              description: Признак использования кеша
+              schema:
+                type: string
+                enum:
+                  - HIT
+                  - MISS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentTemperature"
+              examples:
+                livingRoom:
+                  value:
+                    locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+                    deviceId: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+                    value: 22.4
+                    unit: celsius
+                    status: normal
+                    source: cache
+                    measuredAt: "2026-04-26T08:25:15Z"
+                    description: Температура в пределах целевого диапазона
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Для локации нет температурных данных
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                noTelemetry:
+                  value:
+                    code: TEMPERATURE_NOT_FOUND
+                    message: Temperature data for location was not found
+                    requestId: req-7b7c4f0d
+        "502":
+          description: Внешний Temperature API недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                upstream:
+                  value:
+                    code: TEMPERATURE_API_UNAVAILABLE
+                    message: External temperature provider is unavailable
+                    requestId: req-7b7c4f0d
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /heating/commands:
+    post:
+      tags:
+        - Control Service
+      summary: Отправить команду отоплению
+      description: >
+        Создает команду отопления в Control DB и передает ее целевому
+        отопительному устройству. Если команда принята, Control Service
+        публикует ControlCommandCreated во внутренний Event Bus.
+      operationId: createHeatingCommand
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHeatingCommandRequest"
+            examples:
+              setTemperature:
+                summary: Установить целевую температуру
+                value:
+                  userId: 7f2f6f7c-66a7-4f4d-83a6-5deed4f06701
+                  locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+                  targetDeviceId: 4482b9d2-323b-4d62-b456-3db4fda04997
+                  commandType: set_temperature
+                  targetTemperature: 23.0
+              turnOff:
+                summary: Выключить отопление
+                value:
+                  userId: 7f2f6f7c-66a7-4f4d-83a6-5deed4f06701
+                  locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+                  targetDeviceId: 4482b9d2-323b-4d62-b456-3db4fda04997
+                  commandType: turn_off
+      responses:
+        "202":
+          description: Команда принята к выполнению
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeatingCommand"
+              examples:
+                accepted:
+                  value:
+                    id: 2fe7712c-4715-4e8b-93ad-b14a0d262451
+                    userId: 7f2f6f7c-66a7-4f4d-83a6-5deed4f06701
+                    locationId: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+                    targetDeviceId: 4482b9d2-323b-4d62-b456-3db4fda04997
+                    sourceSettingId: null
+                    commandType: set_temperature
+                    targetTemperature: 23.0
+                    status: accepted
+                    requestedAt: "2026-04-26T08:26:00Z"
+                    executedAt: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Локация или устройство отопления не найдены
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                targetMissing:
+                  value:
+                    code: HEATING_TARGET_NOT_FOUND
+                    message: Heating target device was not found
+                    requestId: req-7b7c4f0d
+        "409":
+          description: Команда конфликтует с текущим состоянием отопления
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                conflict:
+                  value:
+                    code: HEATING_COMMAND_CONFLICT
+                    message: Heating device is already executing another command
+                    requestId: req-7b7c4f0d
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Идентификатор запроса для трассировки между микросервисами
+      schema:
+        type: string
+      example: req-7b7c4f0d
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      description: UUID устройства
+      schema:
+        type: string
+        format: uuid
+      example: 0d8b32ab-d541-4af0-8d69-a8b8e6ecae4c
+    LocationId:
+      name: locationId
+      in: path
+      required: true
+      description: UUID дома или помещения
+      schema:
+        type: string
+        format: uuid
+      example: 122ad6c9-a6ee-4f8f-91f7-28be0c9245d4
+
+  responses:
+    BadRequest:
+      description: Некорректный запрос
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            validation:
+              value:
+                code: VALIDATION_ERROR
+                message: Request body contains invalid fields
+                requestId: req-7b7c4f0d
+    Unauthorized:
+      description: Не передан или невалиден JWT-токен
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            missingToken:
+              value:
+                code: UNAUTHORIZED
+                message: Bearer token is missing or invalid
+                requestId: req-7b7c4f0d
+    Forbidden:
+      description: У пользователя нет доступа к ресурсу
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            denied:
+              value:
+                code: FORBIDDEN
+                message: User does not have access to this resource
+                requestId: req-7b7c4f0d
+    InternalServerError:
+      description: Внутренняя ошибка сервиса
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            unexpected:
+              value:
+                code: INTERNAL_ERROR
+                message: Unexpected service error
+                requestId: req-7b7c4f0d
+
+  schemas:
+    HealthStatus:
+      type: object
+      required:
+        - status
+        - service
+        - checkedAt
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+        service:
+          type: string
+          description: Имя проверяемого сервиса
+        checkedAt:
+          type: string
+          format: date-time
+
+    ReadinessStatus:
+      type: object
+      required:
+        - status
+        - service
+        - checkedAt
+        - dependencies
+      properties:
+        status:
+          type: string
+          enum:
+            - ready
+            - not_ready
+        service:
+          type: string
+          description: Имя проверяемого сервиса
+        checkedAt:
+          type: string
+          format: date-time
+        dependencies:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+              - ok
+              - degraded
+              - unavailable
+          description: Состояние критичных внешних зависимостей
+
+    CreateLocationRequest:
+      type: object
+      required:
+        - ownerUserId
+        - name
+      properties:
+        ownerUserId:
+          type: string
+          format: uuid
+          description: Владелец локации
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Название дома или помещения
+        address:
+          type: string
+          maxLength: 255
+          nullable: true
+          description: Адрес дома или квартиры
+        timezone:
+          type: string
+          default: Europe/Moscow
+          description: Часовой пояс локации
+      additionalProperties: false
+
+    Location:
+      type: object
+      required:
+        - id
+        - ownerUserId
+        - name
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerUserId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DeviceType:
+      type: object
+      required:
+        - id
+        - code
+        - name
+        - category
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: temperature_sensor
+        name:
+          type: string
+          example: Температурный датчик
+        category:
+          type: string
+          enum:
+            - sensor
+            - actuator
+            - controller
+        defaultUnit:
+          type: string
+          nullable: true
+          example: celsius
+
+    Device:
+      type: object
+      required:
+        - id
+        - type
+        - locationId
+        - name
+        - placement
+        - status
+        - lastSeenAt
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: "#/components/schemas/DeviceType"
+        locationId:
+          type: string
+          format: uuid
+        legacySensorId:
+          type: integer
+          nullable: true
+          description: ID датчика из монолитной таблицы sensors
+        serialNumber:
+          type: string
+          nullable: true
+        name:
+          type: string
+        placement:
+          type: string
+          description: Помещение или место установки
+        status:
+          $ref: "#/components/schemas/DeviceStatus"
+        firmwareVersion:
+          type: string
+          nullable: true
+        lastSeenAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DeviceStatus:
+      type: string
+      enum:
+        - online
+        - offline
+        - maintenance
+        - removed
+
+    UpdateDeviceStateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        status:
+          $ref: "#/components/schemas/DeviceStatus"
+        placement:
+          type: string
+          maxLength: 100
+        firmwareVersion:
+          type: string
+          maxLength: 50
+        lastSeenAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    CurrentTemperature:
+      type: object
+      required:
+        - locationId
+        - value
+        - unit
+        - status
+        - source
+        - measuredAt
+      properties:
+        locationId:
+          type: string
+          format: uuid
+        deviceId:
+          type: string
+          format: uuid
+          nullable: true
+        value:
+          type: number
+          format: double
+          example: 22.4
+        unit:
+          type: string
+          enum:
+            - celsius
+            - fahrenheit
+        status:
+          type: string
+          enum:
+            - normal
+            - warning
+            - critical
+            - unavailable
+        source:
+          type: string
+          enum:
+            - cache
+            - telemetry_db
+            - external_api
+        measuredAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+          nullable: true
+
+    CreateHeatingCommandRequest:
+      type: object
+      required:
+        - userId
+        - locationId
+        - commandType
+      properties:
+        userId:
+          type: string
+          format: uuid
+        locationId:
+          type: string
+          format: uuid
+        targetDeviceId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Конкретное отопительное устройство, если команда не общая для локации
+        sourceSettingId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Настройка отопления, из которой сформирована команда
+        commandType:
+          $ref: "#/components/schemas/HeatingCommandType"
+        targetTemperature:
+          type: number
+          format: double
+          nullable: true
+          minimum: 5
+          maximum: 35
+      additionalProperties: false
+
+    HeatingCommand:
+      type: object
+      required:
+        - id
+        - userId
+        - locationId
+        - commandType
+        - status
+        - requestedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        locationId:
+          type: string
+          format: uuid
+        targetDeviceId:
+          type: string
+          format: uuid
+          nullable: true
+        sourceSettingId:
+          type: string
+          format: uuid
+          nullable: true
+        commandType:
+          $ref: "#/components/schemas/HeatingCommandType"
+        targetTemperature:
+          type: number
+          format: double
+          nullable: true
+        status:
+          type: string
+          enum:
+            - accepted
+            - queued
+            - executing
+            - executed
+            - failed
+            - rejected
+        requestedAt:
+          type: string
+          format: date-time
+        executedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    HeatingCommandType:
+      type: string
+      enum:
+        - turn_on
+        - turn_off
+        - set_temperature
+        - set_mode
+
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Машиночитаемый код ошибки
+        message:
+          type: string
+          description: Описание ошибки для разработчика
+        requestId:
+          type: string
+          description: Идентификатор запроса для трассировки

@@ -1,0 +1,101 @@
+@startuml
+
+title Smart Home To-Be. ER overview
+
+hide circle
+left to right direction
+skinparam linetype ortho
+skinparam nodesep 70
+skinparam ranksep 70
+
+legend right
+  Inter-service links are reference-only identifiers.
+  No cross-database foreign keys between microservice databases.
+endlegend
+
+entity "sensors\ncurrent apps DB" as legacy_sensors {
+    * id : serial <<PK>>
+    --
+    name
+    type
+    location
+    value
+}
+
+entity "User" as users {
+    * id : uuid <<PK>>
+}
+
+entity "Location" as locations {
+    * id : uuid <<PK>>
+    * owner_user_id : uuid <<FK>>
+}
+
+entity "DeviceType" as device_types {
+    * id : uuid <<PK>>
+    * code : varchar <<UK>>
+}
+
+entity "Device" as devices {
+    * id : uuid <<PK>>
+    --
+    * type_id : uuid <<FK>>
+    * location_id : uuid <<REF>>
+    legacy_sensor_id : int
+    name : varchar
+    placement : varchar
+    status : varchar
+}
+
+entity "TelemetryData" as telemetry_data {
+    * id : uuid <<PK>>
+    --
+    * device_id : uuid <<REF>>
+    * location_id : uuid <<REF>>
+    legacy_sensor_id : int
+    name : varchar
+    type : varchar
+    legacy_location : varchar
+    value : float
+    measured_at : timestamptz
+}
+
+entity "HeatingCommand" as heating_commands {
+    * id : uuid <<PK>>
+    --
+    * user_id : uuid <<REF>>
+    * location_id : uuid <<REF>>
+    target_device_id : uuid <<REF>>
+    source_setting_id : uuid <<FK>>
+    command_type : varchar
+    status : varchar
+    status_values : accepted|queued|executing|executed|failed|rejected
+}
+
+entity "HeatingSetting" as heating_settings {
+    * id : uuid <<PK>>
+    --
+    * location_id : uuid <<REF>>
+    device_id : uuid <<REF>>
+    mode : varchar
+    target_temperature : decimal
+    status : varchar
+}
+
+users ||--o{ locations : owns
+locations ..o{ devices : "reference only"
+device_types ||--o{ devices : classifies
+devices ..o{ telemetry_data : "reference only"
+locations ..o{ telemetry_data : "reference only"
+users ..o{ heating_commands : "reference only"
+locations ..o{ heating_commands : "reference only"
+devices ..o{ heating_commands : "reference only"
+locations ..o{ heating_settings : "reference only"
+devices ..o{ heating_settings : "reference only"
+heating_settings |o--o{ heating_commands : creates
+
+legacy_sensors ||..o| devices : "id, name, location -> placement, status"
+legacy_sensors ||..o{ telemetry_data : measurements
+device_types ||..o{ legacy_sensors : type
+
+@enduml

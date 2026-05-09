@@ -1,0 +1,106 @@
+@startuml
+title Smart Home To-Be. Code: выполнение команды отопления
+
+actor User as user
+participant "API Gateway" as gateway
+participant "Command API" as commandApi
+participant "Command Handler" as handler
+participant "Policy Engine" as policy
+participant "Policy Cache" as policyCache
+database "Redis Cache" as redis #E8F5E9
+participant "Control Repository" as repository
+database "Control DB" as db #E8F5E9
+participant "Status Cache Manager" as statusCache
+participant "Device Command Sender" as sender
+participant "Command Monitor" as monitor
+queue "Event Bus" as bus #FFF3E0
+participant "Control Device" as device
+
+user -> gateway: POST /heating/commands
+gateway -> commandApi: route command
+commandApi -> handler: handle(command)
+handler -> policy: validate(command, user, device)
+policy -> policyCache: get permissions(user, device)
+policyCache -> redis: read permissions
+
+alt permissions cache hit
+    redis --> policyCache: permissions
+    policyCache --> policy: permissions from cache
+else permissions cache miss
+    policyCache -> repository: load permissions(user, device)
+    repository -> db: query permissions
+    db --> repository: permissions and rules
+    repository --> policyCache: permissions
+    policyCache -> redis: store permissions TTL 10 min
+    policyCache --> policy: permissions
+end
+
+policy -> repository: check device exists and state
+repository -> db: query device
+
+alt device not found
+    db --> repository: empty
+    repository --> policy: device not found
+    policy --> handler: device not found
+    handler --> commandApi: 404 Not Found
+    commandApi --> gateway: 404 Not Found
+    gateway --> user: device not found
+else user has no access
+    repository --> policy: device exists
+    policy --> handler: access denied
+    handler --> commandApi: 403 Forbidden
+    commandApi --> gateway: 403 Forbidden
+    gateway --> user: access denied
+else command is invalid
+    repository --> policy: device exists
+    policy --> handler: validation error
+    handler --> commandApi: reject command
+    commandApi --> gateway: 400 Bad Request
+    gateway --> user: command rejected
+else command is valid
+    repository --> policy: device exists and online
+    policy --> handler: ok
+    handler -> repository: save HeatingCommand(status=accepted)
+    repository -> db: insert command
+    handler -> bus: publish ControlCommandCreated
+    handler -> statusCache: invalidate status cache
+    statusCache -> redis: delete status key
+    handler -> sender: send(command)
+    sender -> monitor: register command for retry/timeout
+    sender -> device: apply command (timeout 5s)
+
+    alt device accepted
+        device --> sender: accepted
+        sender --> handler: delivery accepted
+        handler -> repository: update command status=executing
+        repository -> db: save status
+        commandApi --> gateway: 202 Accepted
+        gateway --> user: command accepted
+    else device rejected
+        device --> sender: rejected
+        sender --> handler: delivery failed
+        handler -> repository: update command status=rejected
+        repository -> db: save status
+        handler -> bus: publish ControlStateChanged(status=failed)
+        commandApi --> gateway: 409 Conflict
+        gateway --> user: command rejected by device
+    else timeout
+        sender -> monitor: command timeout
+        monitor -> repository: update command status=queued
+        repository -> db: save status
+        commandApi --> gateway: 202 Accepted
+        gateway --> user: command accepted for async retry
+    end
+end
+
+... async monitoring ...
+
+monitor -> device: check command result
+device --> monitor: applied, failed or timeout
+monitor -> repository: update command status and state
+repository -> db: save status and state
+monitor -> statusCache: update or invalidate status cache
+statusCache -> redis: write/delete status
+monitor -> bus: publish ControlStateChanged
+
+@enduml

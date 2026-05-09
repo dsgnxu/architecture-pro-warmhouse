@@ -1,0 +1,64 @@
+@startuml
+
+title Control Service / Control DB
+
+hide circle
+left to right direction
+skinparam linetype ortho
+skinparam nodesep 80
+skinparam ranksep 80
+
+entity "User\nexternal ref" as users {
+    * id : uuid <<REF>>
+}
+
+entity "Location\nexternal ref" as locations {
+    * id : uuid <<REF>>
+}
+
+entity "Device\nexternal ref" as devices {
+    * id : uuid <<REF>>
+}
+
+'
+' Control Service owns these tables.
+' External refs are reference-only identifiers, no cross-database FK.
+'
+entity "HeatingCommand" as heating_commands {
+    * id : uuid <<PK>>
+    --
+    * user_id : uuid <<REF>>
+    * location_id : uuid <<REF>>
+    target_device_id : uuid <<REF>>
+    source_setting_id : uuid <<FK>>
+    * command_type : varchar
+    target_temperature : decimal
+    * status : varchar
+    status_values : accepted|queued|executing|executed|failed|rejected
+    * requested_at : timestamp
+    executed_at : timestamp
+}
+
+entity "HeatingSetting" as heating_settings {
+    * id : uuid <<PK>>
+    --
+    * location_id : uuid <<REF>>
+    device_id : uuid <<REF>>
+    * mode : varchar
+    target_temperature : decimal
+    * status : varchar
+    * updated_at : timestamp
+}
+
+users -[hidden]right- locations
+locations -[hidden]right- devices
+
+users ..o{ heating_commands : "reference only"
+locations ..o{ heating_commands : "reference only"
+devices ..o{ heating_commands : "reference only"
+
+locations ..o{ heating_settings : "reference only"
+devices ..o{ heating_settings : "reference only"
+heating_settings |o--o{ heating_commands
+
+@enduml

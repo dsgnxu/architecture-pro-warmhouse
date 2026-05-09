@@ -27,10 +27,15 @@ func main() {
 
 	log.Println("Connected to database successfully")
 
-	// Initialize temperature service
-	temperatureAPIURL := getEnv("TEMPERATURE_API_URL", "http://temperature-api:8081")
-	temperatureService := services.NewTemperatureService(temperatureAPIURL)
-	log.Printf("Temperature service initialized with API URL: %s\n", temperatureAPIURL)
+	// Initialize telemetry service client
+	telemetryAPIURL := getEnv("TELEMETRY_API_URL", "http://telemetry-service:8082")
+	temperatureService := services.NewTemperatureService(telemetryAPIURL)
+	log.Printf("Telemetry service initialized with API URL: %s\n", telemetryAPIURL)
+
+	// Initialize device service client
+	deviceAPIURL := getEnv("DEVICE_API_URL", "http://device-service:8083")
+	deviceService := services.NewDeviceService(deviceAPIURL)
+	log.Printf("Device service initialized with API URL: %s\n", deviceAPIURL)
 
 	// Initialize router
 	router := gin.Default()
@@ -48,6 +53,10 @@ func main() {
 	// Register sensor routes
 	sensorHandler := handlers.NewSensorHandler(database, temperatureService)
 	sensorHandler.RegisterRoutes(apiRoutes)
+
+	// Register device routes
+	deviceHandler := handlers.NewDeviceHandler(deviceService)
+	deviceHandler.RegisterRoutes(apiRoutes)
 
 	// Start server
 	srv := &http.Server{

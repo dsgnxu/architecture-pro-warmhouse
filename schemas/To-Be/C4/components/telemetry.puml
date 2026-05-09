@@ -1,0 +1,38 @@
+@startuml
+!include <C4/C4_Component>
+title Smart Home To-Be. Components: Monitoring Service
+
+AddElementTag("database", $bgColor="#E8F5E9", $fontColor="#000000", $borderColor="#2E7D32")
+AddElementTag("event-bus", $bgColor="#FFF3E0", $fontColor="#000000", $borderColor="#EF6C00")
+
+Container(apiGateway, "API Gateway", "HTTP API", "Отдает клиенту текущие показания")
+ContainerQueue(eventBus, "Event Bus", "Kafka / RabbitMQ", "Доменные события", $tags="event-bus")
+ContainerDb(monitoringCache, "Monitoring Cache", "Redis", "Кеш последнего запроса, sliding TTL 5 минут", $tags="database")
+ContainerDb(telemetryDb, "Telemetry DB", "Time-series DB", "История и последние значения температуры", $tags="database")
+System_Ext(tempApi, "Temperature API", "Единый источник текущей температуры; получает показания от датчиков")
+
+Container_Boundary(monitoringService, "Monitoring Service") {
+    Component(queryApi, "Temperature Query API", "REST Controller", "Возвращает текущую температуру по локации")
+    Component(tempApiClient, "Temperature API Client", "HTTP Client", "Запрашивает температуру у внешнего API")
+    Component(normalizer, "Measurement Normalizer", "Domain Component", "Проверяет формат, единицы измерения и статус ответа API")
+    Component(cacheStore, "Temperature Cache", "Redis Client", "Возвращает нормализованный кешированный ответ и продлевает TTL до 5 минут")
+    Component(measurementStore, "Measurement Store", "Repository", "Сохраняет и читает показания")
+    Component(eventConsumer, "Device Event Consumer", "Message Consumer", "Обновляет локальную проекцию известных датчиков")
+    Component(eventPublisher, "Temperature Event Publisher", "Message Producer", "Публикует события измерений и сбоев")
+}
+
+Rel(apiGateway, queryApi, "Запрашивает показания", "REST")
+Rel(queryApi, cacheStore, "Сначала проверяет кеш", "In-process")
+Rel(cacheStore, monitoringCache, "Читает и сохраняет нормализованный ответ", "Redis, TTL 5 минут от последнего запроса")
+Rel(queryApi, measurementStore, "Читает последнее значение при cache miss", "In-process")
+Rel(queryApi, tempApiClient, "Запрашивает актуальную температуру при cache miss", "In-process")
+Rel(tempApiClient, tempApi, "GET /temperature", "HTTP")
+Rel(tempApiClient, normalizer, "Передает ответ API", "In-process")
+Rel(normalizer, cacheStore, "Сохраняет нормализованный ответ", "In-process")
+Rel(normalizer, measurementStore, "Сохраняет нормализованные измерения", "In-process")
+Rel(measurementStore, telemetryDb, "Читает и сохраняет", "Write/Read")
+Rel(eventBus, eventConsumer, "DeviceRegistered, DeviceUpdated, DeviceRemoved", "Events")
+Rel(normalizer, eventPublisher, "Передает события измерений", "In-process")
+Rel(eventPublisher, eventBus, "TemperatureMeasured, SensorUnavailable", "Events")
+
+@enduml

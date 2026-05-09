@@ -1,0 +1,62 @@
+@startuml
+!include <C4/C4_Component>
+title Smart Home To-Be. Components: Control Service
+
+AddElementTag("database", $bgColor="#E8F5E9", $fontColor="#000000", $borderColor="#2E7D32")
+AddElementTag("event-bus", $bgColor="#FFF3E0", $fontColor="#000000", $borderColor="#EF6C00")
+
+Container(apiGateway, "API Gateway", "HTTP API", "Принимает пользовательские команды")
+ContainerQueue(eventBus, "Event Bus", "Kafka / RabbitMQ", "Доменные события", $tags="event-bus")
+ContainerDb(controlCache, "Control Cache", "Redis", "Кеш статуса отопления и прав пользователя", $tags="database")
+ContainerDb(controlDb, "Control DB", "PostgreSQL", "Команды и настройки отопления", $tags="database")
+System_Ext(controlDevice, "Отопительные устройства", "Выполняют команды отопления")
+
+Container_Boundary(controlService, "Control Service") {
+    Component(commandApi, "Command API", "REST Controller", "Принимает команды включения, выключения и изменения целевой температуры")
+    Component(commandHandler, "Command Handler", "Application Service", "Валидирует команду и запускает ее выполнение")
+    Component(policyEngine, "Policy Engine", "Domain Component", "Проверяет права, режимы и допустимые переходы состояния")
+    Component(policyCache, "Policy Cache", "Cache Service", "Кеш прав пользователя, TTL 10 минут")
+    Component(deviceCommandSender, "Device Command Sender", "MQTT/HTTP Client", "Отправляет команды физическим отопительным устройствам")
+    Component(commandMonitor, "Command Monitor", "Background Job", "Отслеживает выполнение команд, retry и timeout")
+    Component(stateManager, "State Manager", "Domain Component", "Обновляет состояние после команд и событий телеметрии")
+    Component(statusCache, "Status Cache Manager", "Cache Service", "Управляет кешированием статуса в Redis")
+    Component(controlRepository, "Control Repository", "Repository", "Хранит команды и настройки отопления")
+    Component(eventConsumer, "Telemetry Event Consumer", "Message Consumer", "Получает TemperatureMeasured и SensorUnavailable")
+    Component(eventPublisher, "Control Event Publisher", "Message Producer", "Публикует события команд и изменений состояния")
+}
+
+Rel(apiGateway, commandApi, "Создает команду отопления", "REST")
+Rel(commandApi, commandHandler, "Передает команду", "In-process")
+Rel(commandHandler, policyEngine, "Проверяет правила выполнения", "In-process")
+Rel(policyEngine, policyCache, "Проверяет кеш прав", "In-process")
+Rel(policyCache, controlCache, "Читает и сохраняет права", "Redis, TTL 10 минут")
+Rel(commandHandler, controlRepository, "Сохраняет команду", "In-process")
+Rel(commandHandler, statusCache, "Инвалидирует кеш после команды", "In-process")
+Rel(commandHandler, deviceCommandSender, "Отправляет команду устройству", "In-process")
+Rel(deviceCommandSender, controlDevice, "Включить/выключить/изменить режим", "MQTT/HTTP")
+Rel(deviceCommandSender, commandMonitor, "Регистрирует команду для мониторинга", "Async")
+Rel(statusCache, controlCache, "Читает и сохраняет статус", "Redis")
+Rel(statusCache, controlRepository, "Загружает настройки при cache miss", "In-process")
+Rel(controlRepository, controlDb, "Читает и сохраняет", "SQL")
+Rel(eventBus, eventConsumer, "TemperatureMeasured, SensorUnavailable", "Events")
+Rel(eventConsumer, stateManager, "Передает события телеметрии", "In-process")
+Rel(commandMonitor, stateManager, "Передает результат выполнения или timeout", "In-process")
+Rel(stateManager, controlRepository, "Обновляет состояние", "In-process")
+Rel(stateManager, statusCache, "Обновляет или инвалидирует кеш", "In-process")
+Rel(commandHandler, eventPublisher, "Передает события команды", "In-process")
+Rel(stateManager, eventPublisher, "Передает изменения состояния", "In-process")
+Rel(eventPublisher, eventBus, "ControlCommandCreated, ControlStateChanged", "Events")
+
+Lay_D(apiGateway, commandApi)
+Lay_D(commandApi, commandHandler)
+Lay_D(policyEngine, policyCache)
+Lay_D(statusCache, controlRepository)
+Lay_D(commandHandler, controlRepository)
+Lay_D(statusCache, controlCache)
+Lay_D(controlRepository, controlDb)
+Lay_R(deviceCommandSender, controlDevice)
+Lay_D(deviceCommandSender, commandMonitor)
+Lay_L(eventBus, eventConsumer)
+Lay_D(eventPublisher, eventBus)
+
+@enduml

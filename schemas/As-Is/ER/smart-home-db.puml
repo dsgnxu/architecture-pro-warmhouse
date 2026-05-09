@@ -1,0 +1,20 @@
+@startuml
+
+title Current apps/smart_home DB. Sensors
+
+hide circle
+
+entity "sensors" as sensors {
+    * id : serial <<PK>>
+    --
+    * name : varchar(100)
+    * type : varchar(50)
+    * location : varchar(100)
+    value : float
+    unit : varchar(20)
+    * status : varchar(20)
+    * last_updated : timestamptz
+    * created_at : timestamptz
+}
+
+@enduml
