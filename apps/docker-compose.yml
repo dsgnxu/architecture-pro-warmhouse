@@ -28,6 +28,98 @@ services:
     networks:
       - smarthome-network
 
+  telemetry-db:
+    image: postgres:16-alpine
+    container_name: telemetry-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: telemetry_db
+    volumes:
+      - telemetry_postgres_data:/var/lib/postgresql/data
+      - ./telemetry-service/sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d telemetry_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - smarthome-network
+
+  telemetry-redis:
+    image: redis:7-alpine
+    container_name: telemetry-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - smarthome-network
+
+  telemetry-service:
+    build:
+      context: ./telemetry-service
+      dockerfile: Dockerfile
+    container_name: telemetry-service
+    depends_on:
+      temperature-api:
+        condition: service_started
+      telemetry-db:
+        condition: service_healthy
+      telemetry-redis:
+        condition: service_started
+    environment:
+      - TEMPERATURE_API_URL=http://temperature-api:8081
+      - REDIS_URL=redis://telemetry-redis:6379/0
+      - DATABASE_URL=postgresql://postgres:postgres@telemetry-db:5432/telemetry_db
+      - TELEMETRY_CACHE_TTL_SECONDS=300
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+    networks:
+      - smarthome-network
+
+  device-db:
+    image: postgres:16-alpine
+    container_name: device-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: device_db
+    volumes:
+      - device_postgres_data:/var/lib/postgresql/data
+      - ./device-service/sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d device_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - smarthome-network
+
+  device-service:
+    build:
+      context: ./device-service
+      dockerfile: Dockerfile
+    container_name: device-service
+    depends_on:
+      device-db:
+        condition: service_healthy
+    environment:
+      - PORT=8083
+      - DATABASE_URL=jdbc:postgresql://device-db:5432/device_db
+      - DATABASE_USER=postgres
+      - DATABASE_PASSWORD=postgres
+    ports:
+      - "8083:8083"
+    restart: unless-stopped
+    networks:
+      - smarthome-network
+
   app:
     build:
       context: ./smart_home
@@ -36,38 +128,24 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      temperature-api:
+      telemetry-service:
+        condition: service_started
+      device-service:
         condition: service_started
     environment:
       - DATABASE_URL=postgres://postgres:postgres@postgres:5432/smarthome?sslmode=disable
-      - TEMPERATURE_API_URL=http://temperature-api:8081
+      - TELEMETRY_API_URL=http://telemetry-service:8082
+      - DEVICE_API_URL=http://device-service:8083
     ports:
       - "8080:8080"
     restart: unless-stopped
     networks:
       - smarthome-network
 
-  gateway:
-    image: caddy:2-alpine
-    container_name: smarthome-gateway
-    depends_on:
-      app:
-        condition: service_started
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    restart: unless-stopped
-    networks:
-      - smarthome-network
-
 volumes:
   postgres_data:
-  caddy_data:
-  caddy_config:
+  device_postgres_data:
+  telemetry_postgres_data:
 
 networks:
   smarthome-network:

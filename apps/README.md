@@ -1,71 +1,103 @@
-# Smart Home Sensor Management API
+# Smart Home Sensor Management API — Microservice Migration
 
-## Prerequisites
+## Архитектура
 
-- Docker and Docker Compose
+```
+┌──────────────┐     ┌──────────────────┐     ┌──────────────────┐
+│  Monolith    │────▶│  Device Service   │     │  Telemetry Svc   │
+│  (Go / Gin)  │     │  (Java / Javalin) │     │  (Python/FastAPI) │
+│  :8080       │◀────│  :8083            │     │  :8082            │
+│              │     └────────┬─────────┘     └────────┬─────────┘
+│  sensors     │              │                        │
+│  (PostgreSQL)│     ┌───────┴────────┐      ┌────────┴─────────┐
+│              │     │ Device DB      │      │  Redis           │
+│              │     │ (PostgreSQL)   │      │  (sliding TTL)   │
+│              │     └────────────────┘      ├──────────────────┤
+│              │                             │  Telemetry DB    │
+│              │     ┌──────────────────┐     │  (PostgreSQL)    │
+│              │────▶│ Temperature API  │◀────│                  │
+│              │     │ (Go / stub)      │     └──────────────────┘
+│              │     │ :8081            │
+└──────────────┘     └──────────────────┘
+```
 
-## Getting Started
+## Микросервисы
 
-### Option 1: Using Docker Compose (Recommended)
+| Сервис | Язык | Стек | БД | Роль |
+|---|---|---|---|---|
+| **app** (монолит) | Go | Gin + pgx | PostgreSQL (`sensors`) | Основное API, CRUD сенсоров |
+| **temperature-api** | Go | net/http | — | Заглушка температуры (рандом) |
+| **telemetry-service** | Python | FastAPI + asyncpg + redis | Telemetry DB + Redis | Кеширование + история температуры |
+| **device-service** | Java | Javalin + HikariCP + JDBC | Device DB (PostgreSQL) | Управление устройствами (To-Be) |
 
-The easiest way to start the application is to use Docker Compose:
+## Стратегия миграции
+
+Функциональность **постепенно** переносится из монолита в микросервисы:
+
+1. **Telemetry** — монолит больше не хранит температуру, все запросы идут через telemetry-service
+2. **Devices** — монолит читает данные устройств через device-service (GET /devices). CRUD сенсоров пока остаётся в монолите
+3. **Температурное API** — монолит для реальных данных ходит в telemetry-service
+4. **События** — заложена шина событий (Event Publisher/Consumer stubs), готовая к подключению Kafka/RabbitMQ
+
+## Запуск
+
+### Docker Compose (рекомендуется)
 
 ```bash
 ./init.sh
 ```
 
-This script will:
+Скрипт соберёт все сервисы, дождётся их готовности и покажет информацию.
 
-1. Build and start the PostgreSQL, Temperature API, application and local gateway containers
-2. Wait for the services to be ready
-3. Display information about how to access the API
-
-Alternatively, you can run Docker Compose directly:
+### Вручную
 
 ```bash
-docker-compose up -d
+docker compose up --build -d
 ```
 
-The API will be available at http://localhost:8080.
+### Доступ к сервисам
 
-The local HTTPS gateway will be available at https://api.warmhouse.local.
-To use this hostname from Postman or a browser, add it to `/etc/hosts`:
+| Сервис | URL |
+|---|---|
+| Smart Home API (монолит) | http://localhost:8080 |
+| Temperature API (заглушка) | http://localhost:8081 |
+| Monitoring Service | http://localhost:8082 |
+| Device Management Service | http://localhost:8083 |
 
-```text
-127.0.0.1 api.warmhouse.local
-```
+## API
 
-The gateway uses a local TLS certificate. If Postman rejects it, disable SSL
-certificate verification for local testing.
+### Монолит (smart_home) — http://localhost:8080/api/v1
 
-### Option 2: Manual setup
+- `GET /sensors` — список сенсоров (с реальной температурой из telemetry-service)
+- `GET /sensors/:id` — сенсор по ID
+- `POST /sensors` — создать сенсор
+- `PUT /sensors/:id` — обновить сенсор
+- `DELETE /sensors/:id` — удалить сенсор
+- `PATCH /sensors/:id/value` — обновить показания
+- `GET /sensors/temperature/:location` — температура по локации
+- `GET /devices` — список устройств (через device-service)
+- `GET /devices/:id` — устройство по ID (через device-service)
 
-If you prefer to run the application without Docker:
+### Device Service — http://localhost:8083
 
-1. Start the PostgreSQL database:
+- `GET /health` — liveness
+- `GET /devices` — все устройства
+- `GET /devices/{deviceId}` — устройство по UUID
+- `PATCH /devices/{deviceId}/state` — обновить состояние (status, placement, firmwareVersion, lastSeenAt)
+- `GET /device-types` — типы устройств (справочник)
 
-```bash
-docker-compose up -d postgres
-```
+### Monitoring Service — http://localhost:8082
 
-2. Build and run the application:
+- `GET /health` — liveness
+- `GET /locations/{locationId}/temperature/current?source=auto|cache|external_api`
+- `GET /sensors/{sensorId}/temperature/current` (legacy, для монолита)
+- `POST /events/device` — приём DeviceRegistered / DeviceUpdated / DeviceRemoved
 
-```bash
-go build -o smarthome
-./smarthome
-```
+### Temperature API (stub) — http://localhost:8081
 
-## API Testing
+- `GET /health`
+- `GET /temperature?location=...`
 
-A Postman collection is provided for testing the API. Import the `smarthome-api.postman_collection.json` file into Postman to get started.
+## Postman
 
-## API Endpoints
-
-- `GET /health` - Health check
-- `GET /api/v1/sensors` - Get all sensors
-- `GET https://api.warmhouse.local/v1/devices` - Get all sensors through the local gateway alias
-- `GET /api/v1/sensors/:id` - Get a specific sensor
-- `POST /api/v1/sensors` - Create a new sensor
-- `PUT /api/v1/sensors/:id` - Update a sensor
-- `DELETE /api/v1/sensors/:id` - Delete a sensor
-- `PATCH /api/v1/sensors/:id/value` - Update a sensor's value and status
+Для ручного тестирования импортируйте `smarthome-api.postman_collection.json` в Postman.

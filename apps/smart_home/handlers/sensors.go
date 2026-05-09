@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"time"
 
 	"smarthome/db"
 	"smarthome/models"
@@ -13,6 +14,24 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+func parseMeasuredAt(iso string) time.Time {
+	t, err := time.Parse(time.RFC3339, iso)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339Nano, iso)
+		if err != nil {
+			return time.Now()
+		}
+	}
+	return t
+}
+
+func safeString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
 
 // SensorHandler handles sensor-related requests
 type SensorHandler struct {
@@ -50,16 +69,15 @@ func (h *SensorHandler) GetSensors(c *gin.Context) {
 		return
 	}
 
-	// Update temperature sensors with real-time data from the external API
+	// Update temperature sensors with real-time data from the telemetry service.
 	for i, sensor := range sensors {
 		if sensor.Type == models.Temperature {
 			tempData, err := h.TemperatureService.GetTemperatureByID(fmt.Sprintf("%d", sensor.ID))
 			if err == nil {
-				// Update sensor with real-time data
 				sensors[i].Value = tempData.Value
 				sensors[i].Status = tempData.Status
-				sensors[i].LastUpdated = tempData.Timestamp
-				log.Printf("Updated temperature data for sensor %d from external API", sensor.ID)
+				sensors[i].LastUpdated = parseMeasuredAt(tempData.MeasuredAt)
+				log.Printf("Updated temperature data for sensor %d from monitoring service", sensor.ID)
 			} else {
 				log.Printf("Failed to fetch temperature data for sensor %d: %v", sensor.ID, err)
 			}
@@ -83,15 +101,13 @@ func (h *SensorHandler) GetSensorByID(c *gin.Context) {
 		return
 	}
 
-	// If this is a temperature sensor, fetch real-time data from the temperature API
 	if sensor.Type == models.Temperature {
 		tempData, err := h.TemperatureService.GetTemperatureByID(fmt.Sprintf("%d", sensor.ID))
 		if err == nil {
-			// Update sensor with real-time data
 			sensor.Value = tempData.Value
 			sensor.Status = tempData.Status
-			sensor.LastUpdated = tempData.Timestamp
-			log.Printf("Updated temperature data for sensor %d from external API", sensor.ID)
+			sensor.LastUpdated = parseMeasuredAt(tempData.MeasuredAt)
+			log.Printf("Updated temperature data for sensor %d from monitoring service", sensor.ID)
 		} else {
 			log.Printf("Failed to fetch temperature data for sensor %d: %v", sensor.ID, err)
 		}
@@ -108,7 +124,6 @@ func (h *SensorHandler) GetTemperatureByLocation(c *gin.Context) {
 		return
 	}
 
-	// Fetch temperature data from the external API
 	tempData, err := h.TemperatureService.GetTemperature(location)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -117,14 +132,13 @@ func (h *SensorHandler) GetTemperatureByLocation(c *gin.Context) {
 		return
 	}
 
-	// Return the temperature data
 	c.JSON(http.StatusOK, gin.H{
-		"location":    tempData.Location,
+		"location":    tempData.LocationID,
 		"value":       tempData.Value,
 		"unit":        tempData.Unit,
 		"status":      tempData.Status,
-		"timestamp":   tempData.Timestamp,
-		"description": tempData.Description,
+		"timestamp":   parseMeasuredAt(tempData.MeasuredAt),
+		"description": safeString(tempData.Description),
 	})
 }
 

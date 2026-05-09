@@ -4,44 +4,46 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 )
 
-// TemperatureService handles fetching temperature data from external API
+// CurrentTemperature mirrors the new To-Be Monitoring Service response.
+type CurrentTemperature struct {
+	LocationID  string   `json:"locationId"`
+	DeviceID    *string  `json:"deviceId,omitempty"`
+	Value       float64  `json:"value"`
+	Unit        string   `json:"unit"`
+	Status      string   `json:"status"`
+	Source      string   `json:"source"`
+	MeasuredAt  string   `json:"measuredAt"` // ISO-8601 string (parsed on-demand)
+	Description *string  `json:"description,omitempty"`
+}
+
+// TemperatureService handles fetching temperature data from Monitoring Service.
 type TemperatureService struct {
 	BaseURL    string
 	HTTPClient *http.Client
 }
 
-// TemperatureResponse represents the response from the temperature API
-type TemperatureResponse struct {
-	Value       float64   `json:"value"`
-	Unit        string    `json:"unit"`
-	Timestamp   time.Time `json:"timestamp"`
-	Location    string    `json:"location"`
-	Status      string    `json:"status"`
-	SensorID    string    `json:"sensor_id"`
-	SensorType  string    `json:"sensor_type"`
-	Description string    `json:"description"`
-}
-
-// NewTemperatureService creates a new temperature service
+// NewTemperatureService creates a new temperature client.
 func NewTemperatureService(baseURL string) *TemperatureService {
 	return &TemperatureService{
-		BaseURL: baseURL,
+		BaseURL: strings.TrimRight(baseURL, "/"),
 		HTTPClient: &http.Client{
 			Timeout: 10 * time.Second,
 		},
 	}
 }
 
-// GetTemperature fetches temperature data for a specific location
-func (s *TemperatureService) GetTemperature(location string) (*TemperatureResponse, error) {
-	url := fmt.Sprintf("%s/temperature?location=%s", s.BaseURL, location)
+// GetTemperature fetches temperature data for a specific location.
+func (s *TemperatureService) GetTemperature(location string) (*CurrentTemperature, error) {
+	endpointURL := fmt.Sprintf("%s/locations/%s/temperature/current", s.BaseURL, url.PathEscape(location))
 
-	resp, err := s.HTTPClient.Get(url)
+	resp, err := s.HTTPClient.Get(endpointURL)
 	if err != nil {
-		return nil, fmt.Errorf("error fetching temperature data: %w", err)
+		return nil, fmt.Errorf("error fetching telemetry data: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -49,32 +51,18 @@ func (s *TemperatureService) GetTemperature(location string) (*TemperatureRespon
 		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 	}
 
-	var temperatureResp TemperatureResponse
-	if err := json.NewDecoder(resp.Body).Decode(&temperatureResp); err != nil {
-		return nil, fmt.Errorf("error decoding temperature response: %w", err)
+	var temp CurrentTemperature
+	if err := json.NewDecoder(resp.Body).Decode(&temp); err != nil {
+		return nil, fmt.Errorf("error decoding telemetry response: %w", err)
 	}
 
-	return &temperatureResp, nil
+	return &temp, nil
 }
 
-// GetTemperatureByID fetches temperature data for a specific sensor ID
-func (s *TemperatureService) GetTemperatureByID(sensorID string) (*TemperatureResponse, error) {
-	url := fmt.Sprintf("%s/temperature/%s", s.BaseURL, sensorID)
-
-	resp, err := s.HTTPClient.Get(url)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching temperature data: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
-	}
-
-	var temperatureResp TemperatureResponse
-	if err := json.NewDecoder(resp.Body).Decode(&temperatureResp); err != nil {
-		return nil, fmt.Errorf("error decoding temperature response: %w", err)
-	}
-
-	return &temperatureResp, nil
+// GetTemperatureByID is kept for backward compatibility but delegates to GetTemperature
+// since the new telemetry service no longer exposes /sensors/{id}/temperature/current.
+func (s *TemperatureService) GetTemperatureByID(sensorID string) (*CurrentTemperature, error) {
+	// Use location as "sensor-{id}" which the monitoring service still handles
+	// via the temperature-api fallback.
+	return s.GetTemperature(fmt.Sprintf("sensor-%s", sensorID))
 }

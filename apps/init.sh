@@ -42,6 +42,20 @@ if ! curl -fsS http://localhost:8081/health > /dev/null 2>&1; then
 fi
 
 for i in {1..30}; do
+  if curl -fsS http://localhost:8082/health > /dev/null 2>&1; then
+    echo "Telemetry Service is ready!"
+    break
+  fi
+  echo "Waiting for Telemetry Service to start... ($i/30)"
+  sleep 1
+done
+
+if ! curl -fsS http://localhost:8082/health > /dev/null 2>&1; then
+  echo "Error: Telemetry Service did not start within the expected time."
+  exit 1
+fi
+
+for i in {1..30}; do
   if curl -fsS http://localhost:8080/health > /dev/null 2>&1; then
     echo "Smart Home API is ready!"
     break
@@ -56,26 +70,24 @@ if ! curl -fsS http://localhost:8080/health > /dev/null 2>&1; then
 fi
 
 for i in {1..30}; do
-  if curl -kfsS --resolve api.warmhouse.local:443:127.0.0.1 https://api.warmhouse.local/health > /dev/null 2>&1; then
-    echo "Local HTTPS gateway is ready!"
+  if curl -fsS http://localhost:8083/health > /dev/null 2>&1; then
+    echo "Device Service is ready!"
     break
   fi
-  echo "Waiting for local HTTPS gateway to start... ($i/30)"
+  echo "Waiting for Device Service to start... ($i/30)"
   sleep 1
 done
 
-if ! curl -kfsS --resolve api.warmhouse.local:443:127.0.0.1 https://api.warmhouse.local/health > /dev/null 2>&1; then
-  echo "Error: Local HTTPS gateway did not start within the expected time."
+if ! curl -fsS http://localhost:8083/health > /dev/null 2>&1; then
+  echo "Error: Device Service did not start within the expected time."
   exit 1
 fi
 
 echo "All services are up and running!"
 echo "The API is available at http://localhost:8080"
-echo "The local HTTPS API is available at https://api.warmhouse.local"
 echo "The Temperature API is available at http://localhost:8081"
-echo ""
-echo "If api.warmhouse.local is not resolved, add this line to /etc/hosts:"
-echo "127.0.0.1 api.warmhouse.local"
+echo "The Telemetry Service is available at http://localhost:8082"
+echo "The Device Service is available at http://localhost:8083"
 echo ""
 echo "To view logs, run: docker compose logs -f"
 echo "To stop the services, run: docker compose down"
